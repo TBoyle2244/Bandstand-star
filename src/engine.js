@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -232,8 +232,10 @@
 
     switch (id) {
       case 'work': {
-        const perf = Number(arg); const mult = arg === undefined || !Number.isFinite(perf) ? 1 : 0.5 + clamp(perf, 0, 1) * 1.1;
-        const pay = Math.round([60, 60, 80][s.slot] * (s.hunger <= 0 ? 0.5 : 1) * mult);
+        if (s.workedDay === s.day) { log.push('Your manager only gives you one shift a day.'); return done(); }
+        s.workedDay = s.day;
+        const perf = Number(arg); const mult = arg === undefined || !Number.isFinite(perf) ? 1 : 0.5 + clamp(perf, 0, 1) * 0.9;
+        const pay = Math.round([45, 45, 60][s.slot] * (s.hunger <= 0 ? 0.5 : 1) * mult);
         s.money += pay;
         log.push(`${D.SLOTS[s.slot]} shift busing tables: +$${pay}.${s.hunger <= 0 ? ' (Starving, you were useless.)' : ''}`);
         break;

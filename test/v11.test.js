@@ -7,12 +7,12 @@ const act = (s, id, arg) => E.doAction(s, id, arg).state;
 const withSongs = (s, n, q = 3) => { for (let i = 0; i < n; i++) s.songs.push({ id: 'x' + i, title: 'Song ' + i, quality: q, player: 5, band: 0 }); return s; };
 
 // minigame pay
-test('work minigame score scales pay 0.5x to 1.6x', () => {
+test('work minigame score scales pay 0.5x to 1.4x', () => {
   const base = act(fresh(), 'work').money - 400;
   assert.equal(act(fresh(), 'work', 0).money - 400, Math.round(base * 0.5));
-  assert.equal(act(fresh(), 'work', 1).money - 400, Math.round(base * 1.6));
+  assert.equal(act(fresh(), 'work', 1).money - 400, Math.round(base * 1.4));
   assert.equal(act(fresh(), 'work', 'junk').money - 400, base);
-  assert.equal(act(fresh(), 'work', 7).money - 400, Math.round(base * 1.6));
+  assert.equal(act(fresh(), 'work', 7).money - 400, Math.round(base * 1.4));
 });
 
 // homes

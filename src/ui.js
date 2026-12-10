@@ -141,7 +141,7 @@
     const late = S.slot > 2, night = S.slot === 2, off = S.gameOver;
     const e = S.energy;
     return `<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
-      ${btn('jobs', 'Work a shift', `~$${S.slot === 2 ? 80 : 60} · 3 energy`, { off: off || late || e < 3 })}
+      ${btn('jobs', 'Work a shift', S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
       ${btn('practice', 'Practice', '+technique · 2 energy', { off: off || late || e < 2 })}
@@ -254,7 +254,7 @@
   // ---------- day jobs ----------
   function jobPicker() {
     const m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = `<div class="card"><h3>Pick up a shift</h3><p class="meter">Play a 10-second job for half to 1.6× pay, or just clock in.</p>
+    m.innerHTML = `<div class="card"><h3>Pick up a shift</h3><p class="meter">Play a 10-second job for half to 1.4× pay, or just clock in. One shift a day.</p>
       <div class="list" style="padding:0">
         <button data-j="quick">Quick shift<small>Normal pay, no game</small></button>
         ${D.JOBS.map(j => `<button data-j="${j.id}" class="gold">${j.name}<small>${esc(j.desc)}</small></button>`).join('')}
@@ -277,7 +277,7 @@
     return { m, box: m.querySelector('#mg'), info: m.querySelector('#mgInfo') };
   }
   function finish(m, label, perf, cb) {
-    const pct = Math.round((0.5 + perf * 1.1) * 100);
+    const pct = Math.round((0.5 + perf * 0.9) * 100);
     m.querySelector('.card').innerHTML = `<h3>Shift over</h3><p>${label}</p><p class="meter">Pay: ${pct}% of a normal shift.</p>
       <button class="gold" style="width:100%;text-align:center">Collect pay</button>`;
     m.querySelector('button').onclick = () => { m.remove(); cb(perf); };

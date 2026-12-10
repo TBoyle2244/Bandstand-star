@@ -22,7 +22,7 @@ test('newGame starting values', () => {
 });
 
 test('sleep advances day and restores energy', () => {
-  let s = fresh(); s = act(s, 'work'); s = act(s, 'work');
+  let s = fresh(); s = act(s, 'work'); s = act(s, 'practice');
   assert.ok(s.energy < 10);
   s = act(s, 'sleep');
   assert.equal(s.day, 2); assert.equal(s.slot, 0); assert.equal(s.energy, 10);
@@ -55,7 +55,7 @@ test('paying rent clears the warning', () => {
 
 test('needs stay clamped and finite after heavy play', () => {
   let s = fresh();
-  for (let i = 0; i < 60; i++) { s = act(s, 'work'); s = act(s, 'work'); s = act(s, 'sleep'); }
+  for (let i = 0; i < 60; i++) { s = act(s, 'work'); s = act(s, 'practice'); s = act(s, 'sleep'); }
   for (const k of ['hunger', 'hygiene', 'energy']) assert.ok(s[k] >= 0 && s[k] <= 10);
   finite(s);
 });
@@ -67,10 +67,10 @@ test('starving halves work pay', () => {
 });
 
 test('after Night only sleep is allowed', () => {
-  let s = fresh(); s = act(s, 'work'); s = act(s, 'work'); s = act(s, 'work');
+  let s = fresh(); s = act(s, 'practice'); s = act(s, 'practice'); s = act(s, 'practice');
   assert.equal(s.slot, 3);
-  const r = E.doAction(s, 'work');
-  assert.equal(r.state.money, s.money);
+  const r = E.doAction(s, 'practice');
+  assert.equal(r.state.slot, 3);
   assert.match(r.log.join(' '), /sleep/i);
 });
 
@@ -219,4 +219,11 @@ test('random long play stays sane', () => {
     if (s.songs.length) s = act(s, 'rehearse', s.songs[0].id);
     finite(s);
   }
+});
+
+test('only one work shift per day', () => {
+  let s = fresh(); s = act(s, 'work'); const m = s.money;
+  const r = E.doAction(s, 'work');
+  assert.equal(r.state.money, m); assert.match(r.log.join(' '), /one shift/i);
+  s = act(act(s, 'sleep'), 'work'); assert.ok(s.money > m);
 });
