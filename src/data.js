@@ -120,3 +120,21 @@ const MAX_BAND = 3; // bandmates besides you
 const DATA = { GENRES, CITIES, VENUES, GEAR, GROCERIES, SCRATCH_TABLES, INSTRUMENTS, FIRST_NAMES, NICKS,
   SONG_A, SONG_B, RENT, START_MONEY, FAME_HALL, SLOTS, MAX_BAND };
 if (typeof module !== 'undefined') module.exports = DATA; else globalThis.BS_DATA = DATA;
+
+// ---- v1.1: homes, van, albums, billboards, minigame jobs
+const HOMES = [
+  { id: 'room', name: 'Mid-City back room', rent: 300, fee: 0, insp: 0, hygieneOnSleep: false, rehearseBonus: 1,
+    desc: 'Window unit, roommate who works nights, one outlet that works.' },
+  { id: 'shotgun', name: 'Marigny shotgun double', rent: 700, fee: 700, insp: 0.3, hygieneOnSleep: true, rehearseBonus: 1.2,
+    desc: 'High ceilings, a porch, and hot water most days. Neighbors who clap from their stoop.' },
+  { id: 'house', name: 'Garden District walk-up', rent: 1800, fee: 3000, insp: 0.6, hygieneOnSleep: true, rehearseBonus: 1.5,
+    desc: 'A real practice room. The landlord asks for your autograph instead of the rent being late.' },
+];
+const VAN = { price: 2500, desc: 'A rust-colored cargo van with a working AC on one side. Halves travel costs and keeps your gear from being stolen.' };
+const albumCost = n => 2000 + 2500 * n;
+const billboardCost = n => Math.round(1500 * Math.pow(1.4, n));
+const JOBS = [
+  { id: 'bar', name: 'Bar Rush', desc: 'Tap the glasses before they hit the floor.' },
+  { id: 'records', name: 'Record Store Sort', desc: 'Send each record to the right genre bin.' },
+];
+Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS });

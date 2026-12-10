@@ -2,6 +2,10 @@
 (function (root) {
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
+  const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
+    festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+  const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
+  const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const r1 = v => Math.round(v * 10) / 10;
 
@@ -21,6 +25,7 @@
       money: D.START_MONEY, fame: 0, hunger: 8, hygiene: 8, energy: 10,
       stats: {}, gear: { instrument: 1, amp: 1 }, songs: [], band: [], pool: [], nextId: 1,
       evictionWarning: false, gameOver: false, hallOfFame: false, gigs: 0, bestCrowd: 0, log: [],
+      ...DEFAULTS(),
     };
     s.stats = { creativity: 2 + Math.floor(rng(s) * 2), inspiration: 2 + Math.floor(rng(s) * 2),
       technique: 2 + Math.floor(rng(s) * 3), luck: 1 + Math.floor(rng(s) * 4) };
@@ -55,21 +60,78 @@
 
   function sleep(s, log) {
     s.day += 1; s.slot = 0; s.energy = 10;
-    s.hunger = clamp(s.hunger - 2, 0, 10); s.hygiene = clamp(s.hygiene - 1, 0, 10);
+    const h = home(s);
+    s.hunger = clamp(s.hunger - 2, 0, 10);
+    s.hygiene = h.hygieneOnSleep && s.showerBrokenDay !== s.day - 1 ? 10 : clamp(s.hygiene - 1, 0, 10);
+    if (h.insp) s.stats.inspiration = r1(clamp(s.stats.inspiration + h.insp, 0, 10));
     log.push(`Day ${s.day}. You wake up${s.hunger <= 2 ? ' starving' : ''}.`);
+    if (s.albums.length) {
+      const roy = Math.round(royaltyTotal(s));
+      if (roy > 0) { s.money += roy; log.push(`Album royalties: +$${roy}.`); }
+      for (const a of s.albums) a.royalty = Math.round(a.royalty * 0.97 * 100) / 100;
+    }
+    const rent = h.rent;
     if (s.day % 7 === 1) {
-      if (s.money >= D.RENT) {
-        s.money -= D.RENT; s.evictionWarning = false;
-        log.push(`Rent paid: $${D.RENT}.`);
+      if (s.money >= rent) {
+        s.money -= rent; s.evictionWarning = false;
+        log.push(`Rent paid: $${rent}.`);
       } else if (s.evictionWarning) {
         s.gameOver = true;
         log.push('Second missed rent. The landlord changed the locks. Game over.');
       } else {
         s.evictionWarning = true;
-        log.push(`Couldn't make rent ($${D.RENT}). Eviction warning! Miss it again and you're out.`);
+        log.push(`Couldn't make rent ($${rent}). Eviction warning! Miss it again and you're out.`);
       }
       refreshPool(s);
     }
+    if (!s.gameOver && s.eventsOn !== false && rng(s) < 0.33) rollEvent(s, log);
+  }
+
+  // ---- random events
+  const EVENTS = [
+    { id: 'storm', w: 3, ok: () => true, run: (s, log) => { s.stormDay = s.day; log.push('⛈️ A storm is rolling in off the Gulf. Every club cancels tonight.'); } },
+    { id: 'festival', w: 2, ok: s => s.festivalUntil < s.day, run: (s, log) => { s.festivalUntil = s.day + 2; log.push(`🎺 Festival weekend in ${city(s).name}! Bigger crowds for the next 3 nights.`); } },
+    { id: 'theft', w: 2, ok: s => !s.van && (s.gear.amp > 1 || s.gear.instrument > 1), run: (s, log) => {
+      const slot = s.gear.amp > 1 ? 'amp' : 'instrument'; s.gear[slot] -= 1;
+      log.push(`🚨 Someone broke into the car and took your ${slot}. You're back on the old one. (A van would have prevented this.)`); } },
+    { id: 'hungover', w: 2, ok: s => s.band.length > 0, run: (s, log) => { s.noBandDay = s.day; log.push(`🥴 ${s.band[0].name} showed up hungover. No band progress at rehearsal today.`); } },
+    { id: 'radio', w: 2, ok: s => s.songs.length > 0, run: (s, log) => {
+      const best = setlist(s)[0]; const f = r1(best.quality * 3 + 2); s.fame = r1(s.fame + f);
+      log.push(`📻 A late-night DJ played "${best.title}". +${f} fame.`); } },
+    { id: 'busker', w: 2, ok: () => true, run: (s, log) => { s.stats.inspiration = r1(clamp(s.stats.inspiration + 1.5, 0, 10)); log.push('🎷 A street player on the corner traded licks with you for an hour. +1.5 inspiration.'); } },
+    { id: 'found', w: 2, ok: () => true, run: (s, log) => { s.money += 20; log.push('💵 Found a twenty in the jacket you wore to the last gig.'); } },
+    { id: 'foodpoison', w: 1, ok: () => true, run: (s, log) => { s.hunger = clamp(s.hunger - 4, 0, 10); s.energy = 5; log.push('🤢 Bad oysters. You spent the night regretting it. Hunger -4, half energy.'); } },
+    { id: 'heater', w: 1, ok: s => s.city === 'nola', run: (s, log) => { s.showerBrokenDay = s.day; log.push('🚿 The water heater died. No showers at home today.'); } },
+    { id: 'heat', w: 2, ok: () => true, run: (s, log) => { s.hygiene = clamp(s.hygiene - 3, 0, 10); log.push('🥵 It is 97 degrees and 90% humidity. Hygiene -3.'); } },
+    { id: 'raise', w: 2, ok: s => s.band.length > 0, choice: s => {
+      const m = s.band[Math.floor(rng(s) * s.band.length)]; const amt = 75 + 75 * city(s).tier;
+      return { text: `${m.name} says the split isn't fair and wants a $${amt} bonus to stay.`, choices: [`Pay $${amt}`, 'Refuse'], data: { who: m.id, amt } }; },
+      resolve: (s, i, d, log) => {
+        const m = s.band.find(b => b.id === d.who); if (!m) return;
+        if (i === 0 && s.money >= d.amt) { s.money -= d.amt; log.push(`You paid ${m.name}. They're staying.`); }
+        else if (rng(s) < 0.5) { s.band = s.band.filter(b => b !== m); log.push(`${m.name} quit the band.`); }
+        else log.push(`${m.name} grumbled but stayed.`);
+      } },
+    { id: 'openmic', w: 2, ok: () => true, choice: () => ({ text: 'A bartender invites you to an open mic this morning. It eats a chunk of your energy.', choices: ['Play it', 'Pass'], data: {} }),
+      resolve: (s, i, d, log) => {
+        if (i !== 0) return log.push('You passed on the open mic.');
+        s.energy = clamp(s.energy - 3, 0, 10); const f = r1(2 + s.stats.technique * 0.4);
+        s.fame = r1(s.fame + f); s.stats.inspiration = r1(clamp(s.stats.inspiration + 0.5, 0, 10));
+        log.push(`You played the open mic. +${f} fame, +0.5 inspiration, -3 energy.`);
+      } },
+  ];
+  function rollEvent(s, log) {
+    const pool = EVENTS.filter(e => e.ok(s));
+    let t = rng(s) * pool.reduce((a, e) => a + e.w, 0);
+    const e = pool.find(x => (t -= x.w) < 0) || pool[0];
+    s.lastEvent = s.day;
+    if (e.choice) { const c = e.choice(s); s.event = { id: e.id, ...c }; log.push(c.text); }
+    else e.run(s, log);
+  }
+  function choose(s, i, log) {
+    if (!s.event) return log.push('Nothing to decide.');
+    const e = EVENTS.find(x => x.id === s.event.id); const ev = s.event; s.event = null;
+    e.resolve(s, Number(i) === 1 ? 1 : 0, ev.data || {}, log);
   }
 
   function setlist(s) { return [...s.songs].sort((a, b) => b.quality - a.quality).slice(0, 5); }
@@ -79,6 +141,7 @@
     if (!v || v.city !== s.city) return log.push("That venue isn't in this city."), null;
     if (!s.songs.length) return log.push('You need at least one song to play a gig.'), null;
     if (s.fame < v.minFame) return log.push(`${v.name} won't book you until you have ${v.minFame} fame.`), null;
+    if (s.stormDay === s.day) return log.push('The storm shut every club down tonight. Try tomorrow.'), null;
     const c = city(s);
     const set = setlist(s);
     const hasBand = s.band.length > 0;
@@ -91,7 +154,8 @@
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
     const score = songScore * c.fit[s.genre] * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck;
     const draw = clamp(0.3 + s.fame / (v.minFame * 1.5 + 40), 0.1, 1) * clamp(0.6 + score * 0.5, 0.5, 1.1);
-    const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * (s.hygiene <= 0 ? 0.75 : 1))));
+    const fest = s.festivalUntil >= s.day ? 1.5 : 1;
+    const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * fest * (s.hygiene <= 0 ? 0.75 : 1))));
     const gross = Math.round(crowd * c.ticket * v.cut * clamp(score, 0.2, 1.3));
     const pay = Math.round(gross / (1 + s.band.length));
     const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
@@ -110,9 +174,45 @@
     const done = () => { s.log = [...log.map(t => `D${s.day} ${t}`), ...s.log].slice(0, 60); return { state: s, log, result }; };
     if (s.gameOver) { log.push('Game over. Start a new career.'); return { state: state, log, result }; }
 
+    if (id === 'choose') { choose(s, arg, log); return done(); }
+    if (s.event && id !== 'buy') { log.push('Decide on the event first.'); return done(); }
     if (id === 'sleep') { sleep(s, log); return done(); }
+    if (id === 'move') {
+      const h = D.HOMES.find(x => x.id === arg);
+      if (!h || h.id === s.home) { log.push('Pick a different place.'); return done(); }
+      if (s.money < h.fee) { log.push(`You can't afford the $${h.fee} move-in cost.`); return done(); }
+      s.money -= h.fee; s.home = h.id; log.push(`Moved into the ${h.name}. Rent is now $${h.rent}/week.`); return done();
+    }
+    if (id === 'billboard') {
+      const cost = D.billboardCost(s.billboards);
+      if (s.money < cost) { log.push(`A billboard costs $${cost}.`); return done(); }
+      const f = r1(cost / 60); s.money -= cost; s.billboards += 1; s.fame = r1(s.fame + f);
+      log.push(`Your face is on a billboard over the interstate. +${f} fame.`);
+      if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); }
+      return done();
+    }
+    if (id === 'record') {
+      const fresh = s.songs.filter(x => !x.recorded);
+      const cost = D.albumCost(s.albums.length);
+      if (fresh.length < 5) { log.push('An album needs 5 songs you haven\'t recorded yet.'); return done(); }
+      if (s.slot !== 0) { log.push('Studio time takes the whole day. Book it in the morning.'); return done(); }
+      if (s.money < cost) { log.push(`Studio time costs $${cost}.`); return done(); }
+      const tracks = fresh.sort((a, b) => b.quality - a.quality).slice(0, 5);
+      const rating = r1(tracks.reduce((a, x) => a + x.quality + x.player * 0.1, 0) / tracks.length);
+      const n = s.albums.length + 1;
+      const fame = r1(rating * 12 * (1 + s.albums.length * 0.4));
+      const royalty = Math.round(rating * (8 + s.fame * 0.06));
+      const title = `${pick(s, D.SONG_A)} ${pick(s, ['Sessions', 'Nights', 'Tapes', 'Gospel', 'Hymns', 'Live in the Den'])}`;
+      tracks.forEach(x => x.recorded = true);
+      s.money -= cost; s.fame = r1(s.fame + fame); s.slot = 3; s.energy = clamp(s.energy - 4, 0, 10);
+      s.albums.push({ n, title, rating, royalty });
+      log.push(`Recorded album #${n}, "${title}" (${rating}★). +${fame} fame, about $${royalty}/day in royalties to start.`);
+      if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); }
+      return done();
+    }
     if (id === 'buy') return buy(s, arg, log), done();
     if (id === 'shower') {
+      if (s.city === 'nola' && s.showerBrokenDay === s.day) { log.push('No hot water today. The water heater is dead.'); return done(); }
       const cost = s.city === 'nola' ? 0 : 25;
       if (s.money < cost) { log.push("Can't afford a motel shower."); return done(); }
       s.money -= cost; s.hygiene = 10;
@@ -132,7 +232,8 @@
 
     switch (id) {
       case 'work': {
-        const pay = Math.round([60, 60, 80][s.slot] * (s.hunger <= 0 ? 0.5 : 1));
+        const perf = Number(arg); const mult = arg === undefined || !Number.isFinite(perf) ? 1 : 0.5 + clamp(perf, 0, 1) * 1.1;
+        const pay = Math.round([60, 60, 80][s.slot] * (s.hunger <= 0 ? 0.5 : 1) * mult);
         s.money += pay;
         log.push(`${D.SLOTS[s.slot]} shift busing tables: +$${pay}.${s.hunger <= 0 ? ' (Starving, you were useless.)' : ''}`);
         break;
@@ -151,8 +252,9 @@
       case 'rehearse': {
         const song = s.songs.find(x => x.id === arg);
         if (!song) { log.push('Pick a song to rehearse.'); return done(); }
-        song.player = r1(clamp(song.player + 1.5 + s.stats.technique * 0.1, 0, 10));
-        if (s.band.length) song.band = r1(clamp(song.band + 1.5, 0, 10));
+        const hb = s.city === 'nola' ? home(s).rehearseBonus : 1;
+        song.player = r1(clamp(song.player + (1.5 + s.stats.technique * 0.1) * hb, 0, 10));
+        if (s.band.length && s.noBandDay !== s.day) song.band = r1(clamp(song.band + 1.5 * hb, 0, 10));
         log.push(`Rehearsed "${song.title}"${s.band.length ? ' with the band' : ''}.`);
         break;
       }
@@ -179,7 +281,7 @@
         const c = D.CITIES.find(x => x.id === arg);
         if (!c || c.id === s.city) { log.push('Pick a different city.'); return done(); }
         if (s.fame < c.fameReq) { log.push(`${c.name} unlocks at ${c.fameReq} fame.`); return done(); }
-        const cost = Math.abs(c.travel - city(s).travel) || c.travel || 40;
+        const cost = travelCost(s, c);
         if (s.money < cost) { log.push(`Can't afford the $${cost} trip.`); return done(); }
         s.money -= cost; s.city = c.id; refreshPool(s);
         log.push(`Drove to ${c.name} ($${cost} gas and snacks).`);
@@ -192,7 +294,13 @@
     return done();
   }
 
+  function travelCost(s, c) { const base = Math.abs(c.travel - city(s).travel) || c.travel || 40; return s.van ? Math.round(base / 2) : base; }
   function buy(s, itemId, log) {
+    if (itemId === 'van') {
+      if (s.van) return log.push('You already have the van.');
+      if (s.money < D.VAN.price) return log.push(`You can't afford the van ($${D.VAN.price}).`);
+      s.money -= D.VAN.price; s.van = true; return log.push('Bought the van. It smells like old fries and freedom.');
+    }
     const g = D.GEAR.find(x => x.id === itemId);
     const f = D.GROCERIES.find(x => x.id === itemId);
     const item = g || f;
@@ -230,10 +338,10 @@
     try {
       const s = JSON.parse(json);
       if (!s || s.v !== VERSION || !s.stats || !Array.isArray(s.songs) || !Array.isArray(s.band)) return null;
-      return s;
+      return { ...DEFAULTS(), ...s };
     } catch { return null; }
   }
 
-  const API = { newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);
