@@ -254,7 +254,7 @@
   // ---------- day jobs ----------
   function jobPicker() {
     const m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = `<div class="card"><h3>Pick up a shift</h3><p class="meter">Play a 10-second job for half to 1.4× pay, or just clock in. One shift a day.</p>
+    m.innerHTML = `<div class="card"><h3>Pick up a shift</h3><p class="meter">Play a short job for half to 1.4× pay, or just clock in. One shift a day.</p>
       <div class="list" style="padding:0">
         <button data-j="quick">Quick shift<small>Normal pay, no game</small></button>
         ${D.JOBS.map(j => `<button data-j="${j.id}" class="gold">${j.name}<small>${esc(j.desc)}</small></button>`).join('')}
@@ -265,6 +265,7 @@
       if (j === 'quick') act('work');
       else if (j === 'bar') barRush(p => act('work', p));
       else if (j === 'records') recordSort(p => act('work', p));
+      else if (j === 'barista') barista(p => act('work', p));
     });
   }
 
@@ -331,6 +332,51 @@
       if (el < DUR) return requestAnimationFrame(tick);
       done = true; const perf = Math.max(0, Math.min(1, (right - wrong * 2) / 16));
       finish(m, `${right} filed, ${wrong} in the wrong bin.`, perf, cb);
+    })(t0);
+  }
+
+  function barista(cb) {
+    const { m, box, info } = gameShell('Barista', 'Add ingredients in the order shown. A wrong one dumps the cup. Customers leave if you take too long.');
+    const DUR = 25000, names = ['Ms. Dot', 'A tourist', 'Deacon', 'Night nurse', 'Streetcar driver', 'Your landlord', 'A drummer', 'Two-Strings', 'A lawyer', 'Mardi Gras float guy'];
+    let served = 0, dumped = 0, walked = 0, order, step, waitT, t0 = performance.now(), done = false;
+    box.innerHTML = `<div style="padding:10px 10px 0">
+        <div id="who" class="meter"></div><div id="say" style="font-size:20px;font-weight:700;margin:2px 0 6px"></div>
+        <div style="height:8px;background:#2a2140;border:2px solid var(--edge)"><b id="pat" style="display:block;height:100%;background:var(--moss)"></b></div>
+        <div id="rec" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;min-height:30px"></div>
+        <div id="cup" style="margin:10px auto 0;width:70px;height:64px;border:3px solid #f3ecdc;border-top:0;border-radius:0 0 14px 14px;display:flex;flex-direction:column-reverse;overflow:hidden"></div>
+      </div>
+      <div style="position:absolute;left:6px;right:6px;bottom:6px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">
+        ${D.INGREDIENTS.map(g => `<button data-ing="${g}" style="min-height:52px;padding:2px 1px;text-align:center;font-size:10.5px;line-height:1.15;letter-spacing:-.03em;overflow-wrap:anywhere">${g}</button>`).join('')}</div>`;
+    const $b = sel => box.querySelector(sel);
+    const COL = { Espresso: '#3b2416', Chicory: '#4a2c1a', 'Cold brew': '#2a1a10', 'Hot water': '#7fb4ff55', 'Steamed milk': '#efe2c8', 'Cold milk': '#f6f1e7', Foam: '#fffaf0', Ice: '#bfe6ff', Chocolate: '#5a2e1a', Caramel: '#c98a3c' };
+    function newOrder() {
+      order = D.DRINKS[Math.floor(Math.random() * D.DRINKS.length)]; step = 0;
+      const el = performance.now() - t0; waitT = { start: performance.now(), len: Math.max(4200, 8000 - el / 8) };
+      $b('#who').textContent = names[Math.floor(Math.random() * names.length)] + ' says:';
+      $b('#say').textContent = `"${order.name}, please."`; $b('#cup').innerHTML = ''; drawRecipe();
+    }
+    function drawRecipe() {
+      $b('#rec').innerHTML = order.recipe.map((g, i) => `<span class="tag" style="font-size:13px;padding:4px 8px;${i < step ? 'color:var(--moss);border-color:var(--moss)' : i === step ? 'color:var(--ink);border-color:var(--lamp)' : ''}">${i < step ? '✓ ' : `${i + 1}. `}${g}</span>`).join('');
+    }
+    box.querySelectorAll('[data-ing]').forEach(b => b.addEventListener('pointerdown', e => {
+      e.preventDefault(); if (done) return;
+      const g = b.dataset.ing;
+      if (g === order.recipe[step]) {
+        step++; const layer = document.createElement('div'); layer.style.cssText = `height:${60 / order.recipe.length}px;background:${COL[g]}`; $b('#cup').appendChild(layer);
+        if (step === order.recipe.length) { served++; $b('#say').textContent = 'Thanks!'; $b('#say').style.color = 'var(--moss)'; setTimeout(() => { if (!done) { $b('#say').style.color = ''; newOrder(); } }, 250); }
+        else drawRecipe();
+      } else { dumped++; step = 0; $b('#cup').innerHTML = ''; $b('#say').style.color = 'var(--bad)'; setTimeout(() => $b('#say').style.color = '', 200); drawRecipe(); }
+    }));
+    newOrder();
+    (function tick(now) {
+      const el = now - t0;
+      const left = 1 - (now - waitT.start) / waitT.len;
+      $b('#pat').style.width = Math.max(0, left * 100) + '%'; $b('#pat').style.background = left < 0.3 ? 'var(--bad)' : 'var(--moss)';
+      if (left <= 0 && step < order.recipe.length) { walked++; newOrder(); }
+      info.textContent = `${Math.max(0, Math.ceil((DUR - el) / 1000))}s · ${served} served`;
+      if (el < DUR) return requestAnimationFrame(tick);
+      done = true; const perf = Math.max(0, Math.min(1, (served - dumped * 0.5 - walked * 0.5) / 8));
+      finish(m, `${served} drinks served, ${dumped} dumped, ${walked} walked out.`, perf, cb);
     })(t0);
   }
 

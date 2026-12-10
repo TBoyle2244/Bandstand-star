@@ -136,5 +136,18 @@ const billboardCost = n => Math.round(1500 * Math.pow(1.4, n));
 const JOBS = [
   { id: 'bar', name: 'Bar Rush', desc: 'Tap the glasses before they hit the floor.' },
   { id: 'records', name: 'Record Store Sort', desc: 'Send each record to the right genre bin.' },
+  { id: 'barista', name: 'Barista', desc: 'Build each order in the right order before the customer walks out.' },
 ];
-Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS });
+const INGREDIENTS = ['Espresso', 'Chicory', 'Cold brew', 'Hot water', 'Steamed milk', 'Cold milk', 'Foam', 'Ice', 'Chocolate', 'Caramel'];
+const DRINKS = [
+  { name: 'Café au lait', recipe: ['Chicory', 'Steamed milk'] },
+  { name: 'Americano', recipe: ['Espresso', 'Hot water'] },
+  { name: 'Latte', recipe: ['Espresso', 'Steamed milk', 'Foam'] },
+  { name: 'Cappuccino', recipe: ['Espresso', 'Foam', 'Foam'] },
+  { name: 'Mocha', recipe: ['Chocolate', 'Espresso', 'Steamed milk'] },
+  { name: 'Caramel latte', recipe: ['Caramel', 'Espresso', 'Steamed milk'] },
+  { name: 'Iced coffee', recipe: ['Ice', 'Cold brew', 'Cold milk'] },
+  { name: 'Iced chicory', recipe: ['Ice', 'Chicory', 'Cold milk'] },
+  { name: 'Iced mocha', recipe: ['Ice', 'Chocolate', 'Espresso', 'Cold milk'] },
+];
+Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, DRINKS });
