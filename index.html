@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#140f1f">
+<title>Bandstand Star</title>
+<meta name="claude:search" content="A pixel-style band career life sim playable on a phone. Start broke in New Orleans, work shifts, write and rehearse songs, recruit bandmates, buy gear and play gigs to earn fame. Travel to bigger cities and climb toward the Hall of Fame. A rock star management game.">
+<style>
+:root{
+  --night:#140f1f; --wall:#1f1830; --panel:#2a2140; --edge:#4b3d6e; --ink:#f3ecdc; --dim:#a99fc0;
+  --neon:#ff4f8b; --lamp:#ffb648; --moss:#5fd39a; --sky:#3b1f4a; --bad:#ff6b5b;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--night);color:var(--ink);
+  font:15px/1.35 ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom))}
+button{font:inherit;color:var(--ink);background:var(--panel);border:3px solid var(--edge);border-bottom-width:5px;
+  border-radius:4px;min-height:44px;padding:8px 10px;cursor:pointer;text-align:left}
+button:active{transform:translateY(2px);border-bottom-width:3px}
+button:disabled{opacity:.38}
+button.hot{border-color:var(--neon);background:#3a1c38}
+button.gold{border-color:var(--lamp);background:#3a2c16}
+h2{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--lamp);margin:16px 12px 8px}
+.wrap{max-width:560px;margin:0 auto}
+#stage{display:block;width:100%;height:150px;image-rendering:pixelated;background:var(--sky);border-bottom:4px solid var(--edge)}
+.hud{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 12px;background:var(--wall);border-bottom:3px solid var(--edge)}
+.hud .big{font-size:20px;font-weight:700}
+.hud .money{color:var(--moss)}
+.hud .when{color:var(--lamp);text-align:right}
+.bars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 12px;background:var(--wall)}
+.bar{font-size:11px;color:var(--dim)}
+.bar i{display:block;height:9px;background:#0c0814;border:2px solid var(--edge);margin-top:2px}
+.bar i b{display:block;height:100%;background:var(--moss)}
+.bar.low i b{background:var(--bad)}
+.fame{padding:0 12px 10px;background:var(--wall);font-size:12px;color:var(--dim)}
+.fame i{display:block;height:8px;background:#0c0814;border:2px solid var(--edge);margin-top:3px}
+.fame i b{display:block;height:100%;background:var(--neon)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px}
+.grid button small,.list button small{display:block;color:var(--dim);font-size:12px}
+.list{display:flex;flex-direction:column;gap:8px;padding:0 12px}
+.card{background:var(--panel);border:3px solid var(--edge);border-radius:4px;padding:10px}
+.card .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.stars{color:var(--lamp);letter-spacing:1px}
+.meter{font-size:12px;color:var(--dim)}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border:2px solid var(--edge);border-radius:3px;color:var(--dim)}
+.warn{margin:10px 12px 0;padding:8px 10px;border:3px solid var(--bad);background:#3a1616;border-radius:4px}
+.log{padding:0 12px;font-size:13px;color:var(--dim)}
+.log p{margin:0 0 6px;border-left:3px solid var(--edge);padding-left:8px}
+.log p:first-child{color:var(--ink);border-color:var(--neon)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);
+  background:var(--wall);border-top:4px solid var(--edge);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{border:0;background:none;text-align:center;font-size:11px;min-height:58px;border-radius:0;padding:6px 2px}
+nav button span{display:block;font-size:20px}
+nav button.on{background:var(--panel);color:var(--lamp)}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;
+  background:#0c0814;border:3px solid var(--neon);border-radius:4px;padding:10px 12px;font-size:14px;
+  opacity:0;visibility:hidden;transform:translateY(12px);transition:all .2s;z-index:6}
+#toast.show{opacity:1;visibility:visible;transform:none}
+.modal{position:fixed;inset:0;background:rgba(8,5,14,.86);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.modal .card{max-width:440px;width:100%;border-color:var(--lamp)}
+.modal h3{margin:0 0 6px;color:var(--lamp)}
+.start{padding:16px 12px}
+.start h1{font-size:34px;line-height:1;margin:18px 0 4px;color:var(--neon);text-shadow:3px 3px 0 #000;letter-spacing:.04em}
+.start p{color:var(--dim);margin:0 0 16px}
+.start label{display:block;margin:14px 0 6px;color:var(--lamp);font-size:13px;text-transform:uppercase;letter-spacing:.1em}
+.start input{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 10px;color:var(--ink);background:var(--panel);
+  border:3px solid var(--edge);border-radius:4px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button{text-align:center;flex:1 1 30%}
+.pills button.sel{border-color:var(--neon);color:var(--neon)}
+.muted{color:var(--dim);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<nav id="nav"></nav>
+<div id="toast"></div>
+<script>
+// Bandstand Star — game data. All names, venues and items are original.
+const GENRES = ['Rock', 'Punk', 'Metal', 'Blues', 'Funk'];
+
+// fit: how much each city's crowds like each genre (multiplier on performance)
+const CITIES = [
+  { id: 'nola', name: 'New Orleans', tier: 0, fameReq: 0, travel: 0, ticket: 12,
+    fit: { Rock: 1.0, Punk: 0.95, Metal: 0.85, Blues: 1.15, Funk: 1.3 }, sky: '#3b1f4a' },
+  { id: 'batonrouge', name: 'Baton Rouge', tier: 1, fameReq: 50, travel: 40, ticket: 10,
+    fit: { Rock: 1.1, Punk: 0.9, Metal: 0.95, Blues: 1.15, Funk: 1.0 }, sky: '#4a2a1f' },
+  { id: 'lafayette', name: 'Lafayette', tier: 1, fameReq: 50, travel: 50, ticket: 10,
+    fit: { Rock: 0.95, Punk: 0.85, Metal: 0.8, Blues: 1.2, Funk: 1.15 }, sky: '#2f3d1f' },
+  { id: 'houston', name: 'Houston', tier: 1, fameReq: 50, travel: 90, ticket: 15,
+    fit: { Rock: 1.05, Punk: 1.0, Metal: 1.2, Blues: 1.1, Funk: 1.0 }, sky: '#1f3a4a' },
+  { id: 'memphis', name: 'Memphis', tier: 1, fameReq: 50, travel: 110, ticket: 14,
+    fit: { Rock: 1.05, Punk: 0.9, Metal: 0.9, Blues: 1.35, Funk: 1.15 }, sky: '#3a1f2a' },
+  { id: 'austin', name: 'Austin', tier: 2, fameReq: 200, travel: 160, ticket: 20,
+    fit: { Rock: 1.2, Punk: 1.15, Metal: 1.0, Blues: 1.1, Funk: 0.95 }, sky: '#4a3a1f' },
+  { id: 'nashville', name: 'Nashville', tier: 2, fameReq: 200, travel: 170, ticket: 20,
+    fit: { Rock: 1.15, Punk: 0.85, Metal: 0.8, Blues: 1.15, Funk: 0.9 }, sky: '#1f2a4a' },
+  { id: 'atlanta', name: 'Atlanta', tier: 2, fameReq: 200, travel: 180, ticket: 22,
+    fit: { Rock: 1.0, Punk: 1.05, Metal: 1.0, Blues: 0.95, Funk: 1.25 }, sky: '#2a1f4a' },
+  { id: 'chicago', name: 'Chicago', tier: 3, fameReq: 600, travel: 320, ticket: 35,
+    fit: { Rock: 1.1, Punk: 1.15, Metal: 1.05, Blues: 1.3, Funk: 1.0 }, sky: '#1f2f3a' },
+  { id: 'la', name: 'Los Angeles', tier: 3, fameReq: 600, travel: 450, ticket: 45,
+    fit: { Rock: 1.2, Punk: 1.2, Metal: 1.25, Blues: 0.9, Funk: 1.05 }, sky: '#4a1f3a' },
+  { id: 'nyc', name: 'New York', tier: 3, fameReq: 600, travel: 420, ticket: 45,
+    fit: { Rock: 1.15, Punk: 1.3, Metal: 1.0, Blues: 1.0, Funk: 1.15 }, sky: '#1f1f2a' },
+];
+
+// Venue sizes by tier; each city gets a named set
+const VENUE_TYPES = [
+  { size: 'Dive bar', cap: 40, minFame: 0, cut: 0.6 },
+  { size: 'Club', cap: 150, minFame: 30, cut: 0.55 },
+  { size: 'Theater', cap: 800, minFame: 250, cut: 0.5 },
+  { size: 'Arena', cap: 6000, minFame: 800, cut: 0.4 },
+  { size: 'Stadium', cap: 30000, minFame: 1300, cut: 0.35 },
+];
+
+const VENUE_NAMES = {
+  nola: ["Lucille's Back Room", 'The Wet Cat Lounge', 'Ironwork Hall', 'Crescent Arena', 'Levee Field'],
+  batonrouge: ['Third Street Tap', 'The Red Stick Club', 'Capitol Playhouse', 'River Center Arena', 'Tiger Field'],
+  lafayette: ['Boudin Bar & Stage', 'The Cypress Room', 'Vermilion Theater', 'Acadiana Dome', 'Prairie Grounds'],
+  houston: ['Westheimer Icehouse', 'The Bayou Room', 'Montrose Theater', 'Gulf Coast Arena', 'Ship Channel Stadium'],
+  memphis: ['Beale Back Door', 'The Pyramid Club', 'Main Street Playhouse', 'Riverside Arena', 'Delta Bowl'],
+  austin: ["Sixth St. Shoebox", 'The Moonlight Tower', 'Congress Avenue Theater', 'Capital Arena', 'Hill Country Field'],
+  nashville: ['Honky Hole', 'The Broadway Loft', 'Lower Broad Theater', 'Music City Arena', 'Cumberland Stadium'],
+  atlanta: ['Little Five Basement', 'The Peachtree Room', 'Ponce Theater', 'Downtown Arena', 'Southern Dome'],
+  chicago: ['Wicker Park Basement', 'The Lake Effect', 'Uptown Theater House', 'Lakeshore Arena', 'Windy Field'],
+  la: ['Sunset Strip Closet', 'The Palm Room', 'Hollywood Hall', 'Pacific Arena', 'Canyon Bowl'],
+  nyc: ['Bowery Basement', 'The Subway Car', 'Broadway Music Hall', 'Five Boroughs Arena', 'Meadowlands Field'],
+};
+
+const VENUES = [];
+for (const c of CITIES) {
+  VENUE_NAMES[c.id].forEach((name, i) => {
+    const t = VENUE_TYPES[i];
+    VENUES.push({ id: `${c.id}-${i}`, city: c.id, name, size: t.size, cap: t.cap, minFame: t.minFame, cut: t.cut });
+  });
+}
+
+// Gear: tier 1 is the starter you own. Price, stars and a deadpan note.
+const GEAR = [
+  { id: 'inst1', slot: 'instrument', tier: 1, name: 'Pawnshop Special', price: 0, stars: 1,
+    desc: 'Came with a sticker from a band nobody remembers. Stays in tune for about one song.' },
+  { id: 'inst2', slot: 'instrument', tier: 2, name: 'Bayou Starliner', price: 500, stars: 2,
+    desc: 'Honest, sturdy, boring. The sedan of instruments.' },
+  { id: 'inst3', slot: 'instrument', tier: 3, name: 'Magnolia Custom', price: 1500, stars: 3,
+    desc: 'People at the bar ask what it is. That is half the point.' },
+  { id: 'inst4', slot: 'instrument', tier: 4, name: 'Delta Royale', price: 4000, stars: 4,
+    desc: 'Hand-finished by a man who will not tell you his name.' },
+  { id: 'inst5', slot: 'instrument', tier: 5, name: 'The Gilded Gator', price: 10000, stars: 5,
+    desc: 'Costs more than your car. Sounds better than your car, too.' },
+  { id: 'amp1', slot: 'amp', tier: 1, name: 'Hand-me-down Practice Amp', price: 0, stars: 1,
+    desc: 'Buzzes when the fridge kicks on.' },
+  { id: 'amp2', slot: 'amp', tier: 2, name: 'Streetcar 30', price: 400, stars: 2,
+    desc: 'Loud enough to annoy the neighbors. A big step up.' },
+  { id: 'amp3', slot: 'amp', tier: 3, name: 'Second Story Stack', price: 1200, stars: 3,
+    desc: 'Needs two people and a bad back to carry up stairs.' },
+  { id: 'amp4', slot: 'amp', tier: 4, name: 'Thunderhead 100', price: 3500, stars: 4,
+    desc: 'Rattles the glasses behind the bar on purpose.' },
+  { id: 'amp5', slot: 'amp', tier: 5, name: 'Hurricane Wall', price: 9000, stars: 5,
+    desc: 'Named after a weather event. Comes with a liability waiver.' },
+];
+
+const GROCERIES = [
+  { id: 'redbeans', name: 'Red Beans Plate', price: 6, hunger: 4, desc: 'Monday special, any day of the week.' },
+  { id: 'poboy', name: 'Fried Shrimp Po-boy', price: 12, hunger: 7, desc: 'Dressed. Crumbs end up in the guitar case.' },
+  { id: 'groceries', name: 'Week of Groceries', price: 35, hunger: 10, desc: 'Rice, eggs, hot sauce and good intentions.' },
+  { id: 'coffee', name: 'Chicory Coffee', price: 3, energy: 2, desc: 'Strong enough to rehearse after a double.' },
+  { id: 'scratch5', name: 'Lucky Pelican Scratch-off', price: 5, scratch: 'small',
+    desc: 'Could make you rich. A stack of them definitely makes you broke.' },
+  { id: 'scratch20', name: 'Gold Rush 7s Scratch-off', price: 20, scratch: 'big',
+    desc: 'Four times the price, four times the regret.' },
+];
+
+// [chance, payout] rows; expected value just under the ticket price
+const SCRATCH_TABLES = {
+  small: [[0.0003, 5000], [0.0015, 500], [0.018, 50], [0.05, 15], [0.18, 5]],
+  big: [[0.0002, 50000], [0.002, 2000], [0.02, 200], [0.08, 40], [0.2, 20]],
+};
+
+const INSTRUMENTS = ['Guitar', 'Bass', 'Drums', 'Keys', 'Vocals', 'Horns'];
+
+const FIRST_NAMES = ['Dee', 'Rory', 'Junie', 'Marcus', 'Tasha', 'Beau', 'Lyle', 'Nadine', 'Theo', 'Simone',
+  'Earl', 'Paz', 'Gus', 'Ivy', 'Dante', 'Remy', 'Coco', 'Wade', 'Odessa', 'Hank', 'Lulu', 'Raf', 'Birdie', 'Sal'];
+const NICKS = ['Two-Strings', 'Sticks', 'Low End', 'Big Hat', 'Shades', 'Late Again', 'Lefty', 'Tex',
+  'Brass', 'Biscuit', 'Smokey', 'Doc', 'Static', 'Chug', 'Slim', 'Pockets'];
+
+const SONG_A = ['Levee', 'Neon', 'Streetcar', 'Midnight', 'Busted', 'Crawfish', 'Humidity', 'Rent Check',
+  'Hurricane', 'Second-Hand', 'Backbeat', 'Gutter', 'Satellite', 'Fever', 'Ferry', 'Pothole', 'Gasoline', 'Sweet Tea'];
+const SONG_B = ['Blues', 'Riot', 'Heart', 'Shuffle', 'Highway', 'Lullaby', 'Breakdown', 'Ghost', 'Parade',
+  'Static', 'Prayer', 'Hangover', 'Swamp', 'Thunder', 'Romance', 'Alibi', 'Jukebox', 'Lights'];
+
+const RENT = 300;
+const START_MONEY = 400;
+const FAME_HALL = 1500;
+const SLOTS = ['Morning', 'Afternoon', 'Night'];
+const MAX_BAND = 3; // bandmates besides you
+
+const DATA = { GENRES, CITIES, VENUES, GEAR, GROCERIES, SCRATCH_TABLES, INSTRUMENTS, FIRST_NAMES, NICKS,
+  SONG_A, SONG_B, RENT, START_MONEY, FAME_HALL, SLOTS, MAX_BAND };
+if (typeof module !== 'undefined') module.exports = DATA; else globalThis.BS_DATA = DATA;
+
+;
+// Bandstand Star — game engine. Pure logic, no DOM.
+(function (root) {
+  const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
+  const VERSION = 1;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const r1 = v => Math.round(v * 10) / 10;
+
+  function rng(s) {
+    let t = (s.rngState = (s.rngState + 0x6D2B79F5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const pick = (s, arr) => arr[Math.floor(rng(s) * arr.length)];
+  const city = s => D.CITIES.find(c => c.id === s.city);
+
+  function newGame(name, instrument, genre, seed) {
+    const s = {
+      v: VERSION, name: name || 'You', instrument: instrument || 'Guitar', genre: D.GENRES.includes(genre) ? genre : 'Rock',
+      rngState: (seed ?? Date.now()) >>> 0, day: 1, slot: 0, city: 'nola',
+      money: D.START_MONEY, fame: 0, hunger: 8, hygiene: 8, energy: 10,
+      stats: {}, gear: { instrument: 1, amp: 1 }, songs: [], band: [], pool: [], nextId: 1,
+      evictionWarning: false, gameOver: false, hallOfFame: false, gigs: 0, bestCrowd: 0, log: [],
+    };
+    s.stats = { creativity: 2 + Math.floor(rng(s) * 2), inspiration: 2 + Math.floor(rng(s) * 2),
+      technique: 2 + Math.floor(rng(s) * 3), luck: 1 + Math.floor(rng(s) * 4) };
+    refreshPool(s);
+    return s;
+  }
+
+  function makeRecruit(s, instrument, fameReq) {
+    const lvl = 1 + fameReq / 120;
+    const stat = () => r1(clamp(lvl + rng(s) * 3, 0, 10));
+    return { id: 'r' + (s.nextId++), name: `${pick(s, D.FIRST_NAMES)} "${pick(s, D.NICKS)}"`,
+      instrument, fameReq, stats: { creativity: stat(), inspiration: stat(), technique: stat(), luck: stat() } };
+  }
+
+  function refreshPool(s) {
+    const tier = city(s).tier;
+    const base = [0, 40, 200, 600][tier];
+    s.pool = [];
+    for (let i = 0; i < 6; i++) {
+      const req = Math.round(base + i * (base * 0.4 + 15) * rng(s) * (i > 1 ? 1 : 0));
+      s.pool.push(makeRecruit(s, pick(s, D.INSTRUMENTS.filter(x => x !== s.instrument)), req));
+    }
+  }
+  const recruitPool = s => s.pool;
+  const venuesHere = s => D.VENUES.filter(v => v.city === s.city);
+  const gearMult = s => 0.8 + (s.gear.instrument - 1) * 0.06 + (s.gear.amp - 1) * 0.04;
+
+  // Actions that use a time slot, and their energy cost
+  const SLOT_COST = { work: 3, write: 3, rehearse: 2, practice: 2, show: 1, gig: 4, travel: 1 };
+
+  function useSlot(s) { s.slot += 1; s.hunger = clamp(s.hunger - 1, 0, 10); s.hygiene = clamp(s.hygiene - 1, 0, 10); }
+
+  function sleep(s, log) {
+    s.day += 1; s.slot = 0; s.energy = 10;
+    s.hunger = clamp(s.hunger - 2, 0, 10); s.hygiene = clamp(s.hygiene - 1, 0, 10);
+    log.push(`Day ${s.day}. You wake up${s.hunger <= 2 ? ' starving' : ''}.`);
+    if (s.day % 7 === 1) {
+      if (s.money >= D.RENT) {
+        s.money -= D.RENT; s.evictionWarning = false;
+        log.push(`Rent paid: $${D.RENT}.`);
+      } else if (s.evictionWarning) {
+        s.gameOver = true;
+        log.push('Second missed rent. The landlord changed the locks. Game over.');
+      } else {
+        s.evictionWarning = true;
+        log.push(`Couldn't make rent ($${D.RENT}). Eviction warning! Miss it again and you're out.`);
+      }
+      refreshPool(s);
+    }
+  }
+
+  function setlist(s) { return [...s.songs].sort((a, b) => b.quality - a.quality).slice(0, 5); }
+
+  function gig(s, venueId, log) {
+    const v = D.VENUES.find(x => x.id === venueId);
+    if (!v || v.city !== s.city) return log.push("That venue isn't in this city."), null;
+    if (!s.songs.length) return log.push('You need at least one song to play a gig.'), null;
+    if (s.fame < v.minFame) return log.push(`${v.name} won't book you until you have ${v.minFame} fame.`), null;
+    const c = city(s);
+    const set = setlist(s);
+    const hasBand = s.band.length > 0;
+    let songScore = set.reduce((a, x) => a + x.quality / 5 * 0.55 + x.player / 10 * 0.25 + (hasBand ? x.band / 10 * 0.2 : 0.05), 0) / set.length;
+    songScore *= 0.8 + Math.min(set.length, 5) / 5 * 0.2;
+    const techs = [s.stats.technique, ...s.band.map(b => b.stats.technique)];
+    const tech = techs.reduce((a, b) => a + b, 0) / techs.length;
+    const bandMult = Math.min(1.05, 0.75 + 0.1 * s.band.length);
+    const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
+    const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
+    const score = songScore * c.fit[s.genre] * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck;
+    const draw = clamp(0.3 + s.fame / (v.minFame * 1.5 + 40), 0.1, 1) * clamp(0.6 + score * 0.5, 0.5, 1.1);
+    const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * (s.hygiene <= 0 ? 0.75 : 1))));
+    const gross = Math.round(crowd * c.ticket * v.cut * clamp(score, 0.2, 1.3));
+    const pay = Math.round(gross / (1 + s.band.length));
+    const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
+    s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
+    for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
+    const verdict = score > 1 ? 'They went wild.' : score > 0.7 ? 'Solid show.' : score > 0.45 ? 'Polite applause.' : 'Rough night. The bartender turned the TV back on.';
+    log.push(`Gig at ${v.name}: ${crowd} people. ${verdict} Your cut: $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}. +${fameGain} fame.`);
+    if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); }
+    return { crowd, score: r1(score * 100) / 100, pay, fameGain };
+  }
+
+  function doAction(state, id, arg) {
+    const s = JSON.parse(JSON.stringify(state));
+    const log = [];
+    let result = null;
+    const done = () => { s.log = [...log.map(t => `D${s.day} ${t}`), ...s.log].slice(0, 60); return { state: s, log, result }; };
+    if (s.gameOver) { log.push('Game over. Start a new career.'); return { state: state, log, result }; }
+
+    if (id === 'sleep') { sleep(s, log); return done(); }
+    if (id === 'buy') return buy(s, arg, log), done();
+    if (id === 'shower') {
+      const cost = s.city === 'nola' ? 0 : 25;
+      if (s.money < cost) { log.push("Can't afford a motel shower."); return done(); }
+      s.money -= cost; s.hygiene = 10;
+      log.push(cost ? 'Motel shower: $25. Worth it.' : 'Cold shower. The water heater is a liar.');
+      return done();
+    }
+    if (id === 'recruit') return recruit(s, arg, log), done();
+    if (id === 'fire') {
+      const i = s.band.findIndex(b => b.id === arg);
+      if (i >= 0) log.push(`${s.band.splice(i, 1)[0].name} left the band.`);
+      return done();
+    }
+
+    if (!(id in SLOT_COST)) { log.push('Unknown action.'); return done(); }
+    if (s.slot > 2) { log.push("It's late. Time to sleep."); return done(); }
+    if (s.energy < SLOT_COST[id]) { log.push("You're too tired for that. Sleep or grab a coffee."); return done(); }
+
+    switch (id) {
+      case 'work': {
+        const pay = Math.round([60, 60, 80][s.slot] * (s.hunger <= 0 ? 0.5 : 1));
+        s.money += pay;
+        log.push(`${D.SLOTS[s.slot]} shift busing tables: +$${pay}.${s.hunger <= 0 ? ' (Starving, you were useless.)' : ''}`);
+        break;
+      }
+      case 'write': {
+        const st = s.stats;
+        const raw = st.creativity * 0.25 + st.inspiration * 0.2 + rng(s) * 1.5 + st.luck * 0.05;
+        const quality = clamp(Math.round(raw * 2) / 2, 0.5, 5);
+        const title = `${pick(s, D.SONG_A)} ${pick(s, D.SONG_B)}`;
+        s.songs.push({ id: 's' + (s.nextId++), title, quality, player: 0, band: 0 });
+        st.creativity = r1(clamp(st.creativity + 0.15, 0, 10));
+        st.inspiration = r1(clamp(st.inspiration - 0.5, 0, 10));
+        log.push(`You wrote "${title}" (${quality}★).`);
+        break;
+      }
+      case 'rehearse': {
+        const song = s.songs.find(x => x.id === arg);
+        if (!song) { log.push('Pick a song to rehearse.'); return done(); }
+        song.player = r1(clamp(song.player + 1.5 + s.stats.technique * 0.1, 0, 10));
+        if (s.band.length) song.band = r1(clamp(song.band + 1.5, 0, 10));
+        log.push(`Rehearsed "${song.title}"${s.band.length ? ' with the band' : ''}.`);
+        break;
+      }
+      case 'practice':
+        s.stats.technique = r1(clamp(s.stats.technique + 0.25, 0, 10));
+        log.push('Scales in the kitchen. Your technique improves a little.');
+        break;
+      case 'show': {
+        if (s.slot !== 2) { log.push('Shows are at night.'); return done(); }
+        const c = city(s);
+        if (s.money < c.ticket) { log.push("Can't afford a ticket."); return done(); }
+        s.money -= c.ticket;
+        s.stats.inspiration = r1(clamp(s.stats.inspiration + 0.8 + rng(s) * 0.6, 0, 10));
+        log.push(`Caught a local band for $${c.ticket}. You leave inspired.`);
+        break;
+      }
+      case 'gig': {
+        if (s.slot !== 2) { log.push('Gigs happen at night.'); return done(); }
+        result = gig(s, arg, log);
+        if (!result) return done();
+        break;
+      }
+      case 'travel': {
+        const c = D.CITIES.find(x => x.id === arg);
+        if (!c || c.id === s.city) { log.push('Pick a different city.'); return done(); }
+        if (s.fame < c.fameReq) { log.push(`${c.name} unlocks at ${c.fameReq} fame.`); return done(); }
+        const cost = Math.abs(c.travel - city(s).travel) || c.travel || 40;
+        if (s.money < cost) { log.push(`Can't afford the $${cost} trip.`); return done(); }
+        s.money -= cost; s.city = c.id; refreshPool(s);
+        log.push(`Drove to ${c.name} ($${cost} gas and snacks).`);
+        break;
+      }
+    }
+    s.energy = clamp(s.energy - SLOT_COST[id], 0, 10);
+    useSlot(s);
+    if (s.slot > 2) log.push('Night is over. Get some sleep.');
+    return done();
+  }
+
+  function buy(s, itemId, log) {
+    const g = D.GEAR.find(x => x.id === itemId);
+    const f = D.GROCERIES.find(x => x.id === itemId);
+    const item = g || f;
+    if (!item) return log.push('Not for sale.');
+    if (s.money < item.price) return log.push(`You can't afford ${item.name}.`);
+    if (g) {
+      if (s.gear[g.slot] >= g.tier) return log.push('You already have something as good.');
+      s.money -= g.price; s.gear[g.slot] = g.tier;
+      return log.push(`Bought ${g.name}.`);
+    }
+    s.money -= f.price;
+    if (f.hunger) s.hunger = clamp(s.hunger + f.hunger, 0, 10);
+    if (f.energy) s.energy = clamp(s.energy + f.energy, 0, 10);
+    if (f.scratch) {
+      const roll = rng(s);
+      let acc = 0, win = 0;
+      for (const [p, pay] of D.SCRATCH_TABLES[f.scratch]) { acc += p * (1 + s.stats.luck * 0.02); if (roll < acc) { win = pay; break; } }
+      s.money += win;
+      return log.push(win ? `Scratched ${f.name}: won $${win}!` : `Scratched ${f.name}: nothing.`);
+    }
+    log.push(`Bought ${f.name}.`);
+  }
+
+  function recruit(s, id, log) {
+    const r = s.pool.find(x => x.id === id);
+    if (!r) return log.push("That musician isn't around anymore.");
+    if (s.band.length >= D.MAX_BAND) return log.push('Your van only fits four. Let someone go first.');
+    if (s.fame < r.fameReq) return log.push(`${r.name} wants a band with ${r.fameReq} fame.`);
+    if (s.hygiene <= 0) return log.push(`${r.name} takes one sniff and walks away. Shower first.`);
+    s.band.push(r); s.pool = s.pool.filter(x => x.id !== id);
+    log.push(`${r.name} (${r.instrument}) joined the band! They take an equal cut of gig pay.`);
+  }
+
+  function loadGame(json) {
+    try {
+      const s = JSON.parse(json);
+      if (!s || s.v !== VERSION || !s.stats || !Array.isArray(s.songs) || !Array.isArray(s.band)) return null;
+      return s;
+    } catch { return null; }
+  }
+
+  const API = { newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+// Bandstand Star — phone UI
+(function () {
+  const D = window.BS_DATA, E = window.BS_ENGINE;
+  const KEY = 'bandstand-star-save-v1';
+  let S = null, tab = 'day', pending = null, setup = { name: '', instrument: 'Guitar', genre: 'Rock' };
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const stars = q => '★'.repeat(Math.floor(q)) + (q % 1 ? '½' : '') + '<span style="opacity:.25">' + '★'.repeat(5 - Math.ceil(q)) + '</span>';
+  const city = () => D.CITIES.find(c => c.id === S.city);
+  const money = n => '$' + Math.round(n).toLocaleString();
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
+
+  function act(id, arg) {
+    const r = E.doAction(S, id, arg);
+    S = r.state; save();
+    if (r.result) showGig(r.result, arg);
+    else if (r.log.length) toast(r.log.join(' '));
+    render();
+  }
+
+  let toastT;
+  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3200); }
+
+  function showGig(res, venueId) {
+    const v = D.VENUES.find(x => x.id === venueId);
+    const line = S.log[0].replace(/^D\d+ /, '');
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card"><h3>${esc(v.name)}</h3>
+      <p>${esc(line)}</p>
+      <p class="meter">Crowd ${res.crowd} / ${v.cap} · Show rating ${Math.round(res.score * 100)}</p>
+      <button class="gold" style="width:100%;text-align:center">Load out</button></div>`;
+    m.querySelector('button').onclick = () => m.remove();
+    document.body.appendChild(m);
+  }
+
+  function confirmNew() {
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card"><h3>Start over?</h3><p>Your current career will be erased.</p>
+      <div class="grid" style="padding:0"><button id="cNo">Keep playing</button><button class="hot" id="cYes">Start over</button></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector('#cNo').onclick = () => m.remove();
+    m.querySelector('#cYes').onclick = () => { m.remove(); S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
+  }
+
+  // ---------- pixel stage ----------
+  const PAL = { Guitar: '#ff4f8b', Bass: '#5fd39a', Drums: '#ffb648', Keys: '#7fb4ff', Vocals: '#f3ecdc', Horns: '#e8c547' };
+  function hash(str) { let h = 7; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+  function drawStage() {
+    const cv = $('stage'); if (!cv) return;
+    const W = 180, H = 75; cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'); const c = city();
+    const night = S.slot >= 2;
+    g.fillStyle = night ? '#0d0a18' : c.sky; g.fillRect(0, 0, W, H);
+    // stars or sun
+    let h = hash(c.id);
+    const rnd = () => ((h = (h * 1103515245 + 12345) >>> 0) / 4294967296);
+    if (night) { g.fillStyle = '#f3ecdc'; for (let i = 0; i < 18; i++) g.fillRect(Math.floor(rnd() * W), Math.floor(rnd() * 30), 1, 1); }
+    else { g.fillStyle = S.slot === 0 ? '#ffb648' : '#ffd88a'; g.fillRect(S.slot === 0 ? 20 : 140, 8, 8, 8); }
+    // skyline
+    let x = 0; const tall = 12 + c.tier * 9;
+    while (x < W) {
+      const bw = 10 + Math.floor(rnd() * 16), bh = 14 + Math.floor(rnd() * tall);
+      g.fillStyle = '#1a1328'; g.fillRect(x, 52 - bh, bw, bh);
+      for (let wy = 52 - bh + 3; wy < 48; wy += 5) for (let wx = x + 2; wx < x + bw - 2; wx += 4)
+        if (rnd() < (night ? 0.45 : 0.15)) { g.fillStyle = night ? '#ffb648' : '#4b3d6e'; g.fillRect(wx, wy, 2, 2); }
+      if (c.id === 'nola' && bh < 30) { g.fillStyle = '#0c0814'; g.fillRect(x, 52 - bh + 8, bw, 1); for (let rx = x; rx < x + bw; rx += 2) g.fillRect(rx, 52 - bh + 8, 1, 4); }
+      x += bw + 1;
+    }
+    // stage floor
+    g.fillStyle = '#2a2140'; g.fillRect(0, 52, W, 23); g.fillStyle = '#4b3d6e'; g.fillRect(0, 52, W, 2);
+    // band
+    const people = [{ name: S.name, instrument: S.instrument }, ...S.band];
+    const step = W / (people.length + 1);
+    people.forEach((p, i) => drawPerson(g, Math.round(step * (i + 1)) - 4, 54, p));
+  }
+  function drawPerson(g, x, y, p) {
+    const h = hash(p.name);
+    const skins = ['#f1c7a0', '#c98f63', '#8d5a3b', '#5c3a26', '#e0ac7e'];
+    const hairs = ['#1b1b1b', '#6b3b1f', '#e8c547', '#ff4f8b', '#d6d6d6', '#3b2a1a'];
+    g.fillStyle = hairs[h % hairs.length]; g.fillRect(x + 1, y, 6, 2);
+    g.fillStyle = skins[(h >> 3) % skins.length]; g.fillRect(x + 2, y + 2, 4, 4);
+    g.fillStyle = '#0c0814'; g.fillRect(x + 3, y + 3, 1, 1); g.fillRect(x + 5, y + 3, 1, 1);
+    g.fillStyle = ['#2b2b2b', '#5a2a6e', '#7a1f2b', '#1f4a6e'][(h >> 5) % 4]; g.fillRect(x + 1, y + 6, 6, 6);
+    g.fillStyle = '#1f3a6e'; g.fillRect(x + 2, y + 12, 2, 5); g.fillRect(x + 5, y + 12, 2, 5);
+    g.fillStyle = PAL[p.instrument] || '#fff';
+    if (p.instrument === 'Drums') { g.fillRect(x - 3, y + 9, 14, 5); g.fillStyle = '#e8c547'; g.fillRect(x - 5, y + 6, 4, 1); g.fillRect(x + 9, y + 6, 4, 1); }
+    else if (p.instrument === 'Keys') { g.fillRect(x - 3, y + 8, 14, 2); g.fillStyle = '#4b3d6e'; g.fillRect(x - 2, y + 10, 1, 7); g.fillRect(x + 9, y + 10, 1, 7); }
+    else if (p.instrument === 'Vocals') { g.fillStyle = '#a99fc0'; g.fillRect(x + 8, y + 4, 1, 13); g.fillRect(x + 7, y + 3, 3, 2); }
+    else if (p.instrument === 'Horns') { g.fillRect(x + 6, y + 5, 5, 2); g.fillRect(x + 10, y + 3, 2, 6); }
+    else { g.fillRect(x - 1, y + 8, 9, 3); g.fillRect(x + 7, y + 7, 4, 1); }
+  }
+
+  // ---------- screens ----------
+  function render() {
+    const app = $('app'), nav = $('nav');
+    if (!S) { nav.style.display = 'none'; app.innerHTML = startScreen(); bindStart(); return; }
+    nav.style.display = '';
+    const unlocked = D.CITIES.filter(c => c.fameReq <= S.fame);
+    const next = [50, 200, 600, D.FAME_HALL].find(t => t > S.fame);
+    const prev = [0, 50, 200, 600, D.FAME_HALL].filter(t => t <= S.fame).pop();
+    const pct = next ? Math.min(100, (S.fame - prev) / (next - prev) * 100) : 100;
+    const bar = (label, v) => `<div class="bar ${v <= 2 ? 'low' : ''}">${label} ${Math.round(v)}<i><b style="width:${v * 10}%"></b></i></div>`;
+    const daysToRent = 7 - ((S.day - 1) % 7);
+    app.innerHTML = `
+      <canvas id="stage" aria-label="Stage"></canvas>
+      <div class="hud">
+        <div><div class="big">${esc(S.name)}</div><div class="muted">${esc(S.genre)} · ${esc(S.instrument)} · ${esc(city().name)}</div></div>
+        <div class="when"><div class="big money">${money(S.money)}</div>Day ${S.day} · ${S.slot > 2 ? 'Late night' : D.SLOTS[S.slot]}</div>
+      </div>
+      <div class="bars">${bar('Hunger', S.hunger)}${bar('Hygiene', S.hygiene)}${bar('Energy', S.energy)}</div>
+      <div class="fame">Fame ${Math.round(S.fame)}${next ? ` / ${next} ${next === D.FAME_HALL ? 'Hall of Fame' : 'next cities'}` : ' · Hall of Famer'} · rent $${D.RENT} in ${daysToRent} day${daysToRent > 1 ? 's' : ''}<i><b style="width:${pct}%"></b></i></div>
+      ${S.gameOver ? `<div class="warn">Evicted. Your career ended on day ${S.day} with ${Math.round(S.fame)} fame and ${S.gigs} gigs played. <button class="hot" id="again" style="margin-top:8px;width:100%;text-align:center">New career</button></div>` : ''}
+      ${S.evictionWarning && !S.gameOver ? '<div class="warn">Eviction warning: miss the next rent and you\'re out.</div>' : ''}
+      ${S.hallOfFame ? '<div class="warn" style="border-color:var(--lamp);background:#3a2c16">🏆 Hall of Famer. Keep playing for bigger crowds.</div>' : ''}
+      ${({ day: dayTab, songs: songsTab, band: bandTab, shop: shopTab, city: cityTab })[tab]()}`;
+    nav.innerHTML = [['day', '📅', 'Today'], ['songs', '🎵', 'Songs'], ['band', '🎸', 'Band'], ['shop', '🛒', 'Shop'], ['city', '🗺️', 'City']]
+      .map(([id, ic, l]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}"><span>${ic}</span>${l}</button>`).join('');
+    nav.querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.tab; pending = null; render(); window.scrollTo(0, 0); });
+    app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+      const a = b.dataset.act, arg = b.dataset.arg;
+      if (a === 'goto') { tab = arg; pending = b.dataset.pending || null; render(); window.scrollTo(0, 0); return; }
+      if (a === 'new') return confirmNew();
+      act(a, arg);
+    });
+    const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
+    drawStage();
+  }
+
+  function btn(act, label, sub, opts = {}) {
+    return `<button data-act="${act}" ${opts.arg ? `data-arg="${esc(opts.arg)}"` : ''} ${opts.pending ? `data-pending="${opts.pending}"` : ''}
+      class="${opts.cls || ''}" ${opts.off ? 'disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+  }
+
+  function dayTab() {
+    const late = S.slot > 2, night = S.slot === 2, off = S.gameOver;
+    const e = S.energy;
+    return `<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
+      ${btn('work', 'Work a shift', `+$${S.slot === 2 ? 80 : 60} · 3 energy`, { off: off || late || e < 3 })}
+      ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
+      ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
+      ${btn('practice', 'Practice', '+technique · 2 energy', { off: off || late || e < 2 })}
+      ${btn('goto', 'Play a gig', night ? 'Pick a venue · 4 energy' : 'Night only', { arg: 'city', cls: night ? 'hot' : '', off: off || !night || !S.songs.length })}
+      ${btn('show', 'See a show', night ? `$${city().ticket} · +inspiration` : 'Night only', { off: off || !night })}
+      ${btn('shower', 'Shower', S.city === 'nola' ? 'Free at home' : '$25 motel', { off })}
+      ${btn('sleep', 'Sleep', 'Next day · full energy', { cls: late ? 'gold' : '', off })}
+    </div>
+    <h2>You</h2><div class="list"><div class="card">${statLines(S.stats)}
+      <div class="meter" style="margin-top:6px">Gear: ${gearName('instrument')} + ${gearName('amp')}</div></div></div>
+    <h2>Recent</h2><div class="log">${S.log.slice(0, 12).map(l => `<p>${esc(l)}</p>`).join('') || '<p>Welcome to New Orleans. Rent is due every 7 days.</p>'}</div>
+    <h2>Game</h2><div class="list">${btn('new', 'New career', 'Erases this save')}</div>`;
+  }
+  const gearName = slot => D.GEAR.find(g => g.slot === slot && g.tier === S.gear[slot]).name;
+  function statLines(st) {
+    return ['creativity', 'inspiration', 'technique', 'luck'].map(k =>
+      `<div class="row meter"><span style="text-transform:capitalize">${k}</span><span>${'▮'.repeat(Math.round(st[k]))}${'▯'.repeat(10 - Math.round(st[k]))} ${st[k]}</span></div>`).join('');
+  }
+
+  function songsTab() {
+    const can = S.slot <= 2 && S.energy >= 2 && !S.gameOver;
+    const set = E.setlist(S).map(x => x.id);
+    if (!S.songs.length) return `<h2>Songs</h2><div class="list"><div class="card">No songs yet. Write one from the Today tab. Creativity and inspiration make better songs; seeing shows refills inspiration.</div></div>`;
+    return `<h2>Songs · ${S.songs.length}</h2><div class="list">${[...S.songs].sort((a, b) => b.quality - a.quality).map(s => `
+      <div class="card"><div class="row"><b>${esc(s.title)}</b><span class="stars">${stars(s.quality)}</span></div>
+      <div class="row meter"><span>You ${s.player}/10 · Band ${S.band.length ? s.band + '/10' : '—'}</span>${set.includes(s.id) ? '<span class="tag">setlist</span>' : ''}</div>
+      ${btn('rehearse', 'Rehearse', null, { arg: s.id, off: !can })}</div>`).join('')}</div>
+      <p class="log">Your 5 best songs make the setlist. Rehearsing alone raises "You"; with bandmates it raises "Band" too.</p>`;
+  }
+
+  function bandTab() {
+    const pool = E.recruitPool(S);
+    return `<h2>Band · ${S.band.length + 1} of ${D.MAX_BAND + 1}</h2><div class="list">
+      <div class="card"><div class="row"><b>${esc(S.name)}</b><span class="tag">${esc(S.instrument)} · you</span></div>${statLines(S.stats)}</div>
+      ${S.band.map(b => `<div class="card"><div class="row"><b>${esc(b.name)}</b><span class="tag">${esc(b.instrument)}</span></div>${statLines(b.stats)}
+        ${btn('fire', 'Let go', null, { arg: b.id })}</div>`).join('')}
+      ${S.band.length ? '<p class="muted">Bandmates boost every gig and take an equal cut of the pay.</p>' : '<p class="muted">Playing solo caps your shows. Recruit some players below.</p>'}
+    </div>
+    <h2>Musicians in ${esc(city().name)}</h2><div class="list">${pool.length ? pool.map(r => `
+      <div class="card"><div class="row"><b>${esc(r.name)}</b><span class="tag">${esc(r.instrument)}</span></div>${statLines(r.stats)}
+      ${btn('recruit', r.fameReq > S.fame ? `Needs ${r.fameReq} fame` : 'Invite to band', null, { arg: r.id, off: r.fameReq > S.fame || S.band.length >= D.MAX_BAND || S.gameOver })}</div>`).join('') : '<div class="card">Nobody new this week.</div>'}</div>
+    <p class="log">New faces show up each week and in each new city.</p>`;
+  }
+
+  function shopTab() {
+    const gear = slot => D.GEAR.filter(g => g.slot === slot && g.tier > 1).map(g => {
+      const own = S.gear[slot] >= g.tier;
+      return `<div class="card"><div class="row"><b>${esc(g.name)}</b><span class="stars">${stars(g.stars)}</span></div>
+        <p class="meter" style="margin:4px 0 8px">${esc(g.desc)}</p>
+        ${btn('buy', own ? 'Owned' : `Buy · ${money(g.price)}`, null, { arg: g.id, off: own || S.money < g.price || S.gameOver })}</div>`;
+    }).join('');
+    return `<h2>Corner store</h2><div class="list">${D.GROCERIES.map(f => `
+      <div class="card"><div class="row"><b>${esc(f.name)}</b><span class="tag">${money(f.price)}</span></div>
+      <p class="meter" style="margin:4px 0 8px">${esc(f.desc)}</p>
+      ${btn('buy', 'Buy', null, { arg: f.id, off: S.money < f.price || S.gameOver })}</div>`).join('')}</div>
+      <h2>Music shop · ${esc(S.instrument)}</h2><div class="list">${gear('instrument')}</div>
+      <h2>Amps</h2><div class="list">${gear('amp')}</div>`;
+  }
+
+  function cityTab() {
+    const c = city(), night = S.slot === 2, off = S.gameOver;
+    const fitWord = f => f >= 1.25 ? 'loves' : f >= 1.1 ? 'likes' : f >= 0.95 ? 'is fine with' : 'is cold on';
+    const venues = E.venuesHere(S).map(v => `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="tag">${v.size} · ${v.cap.toLocaleString()}</span></div>
+      ${btn('gig', v.minFame > S.fame ? `Needs ${v.minFame} fame` : night ? 'Play tonight' : 'Gigs at night', null,
+        { arg: v.id, cls: night && v.minFame <= S.fame ? 'hot' : '', off: off || !night || v.minFame > S.fame || !S.songs.length || S.energy < 4 })}</div>`).join('');
+    const trips = D.CITIES.filter(x => x.id !== c.id).map(x => {
+      const cost = Math.abs(x.travel - c.travel) || x.travel || 40;
+      const locked = x.fameReq > S.fame;
+      return btn('travel', `${x.name}`, locked ? `Unlocks at ${x.fameReq} fame` : `${money(cost)} · ${fitWord(x.fit[S.genre])} ${S.genre}`,
+        { arg: x.id, off: off || locked || S.slot > 2 || S.money < cost || S.energy < 1 });
+    }).join('');
+    return `<h2>${esc(c.name)}</h2><div class="list"><div class="card meter">The crowd here ${fitWord(c.fit[S.genre])} ${esc(S.genre)}. Tickets ${money(c.ticket)}.
+      ${c.id !== 'nola' ? 'Rent back home is still due every 7 days.' : 'Home sweet cramped home.'}</div>
+      ${!S.songs.length ? '<div class="card">Write at least one song before you can book a gig.</div>' : ''}${venues}</div>
+      <h2>Hit the road</h2><div class="grid">${trips}</div>`;
+  }
+
+  // ---------- new game ----------
+  function startScreen() {
+    const fits = g => D.CITIES[0].fit[g] >= 1.15 ? 'NOLA favorite' : D.CITIES[0].fit[g] < 0.9 ? 'tough in NOLA' : '';
+    return `<div class="start"><h1>BANDSTAND<br>STAR</h1>
+      <p>You just moved to New Orleans with a cheap guitar case and $${D.START_MONEY}. Rent is $${D.RENT} a week. Make it to the Hall of Fame.</p>
+      <label for="nm">Stage name</label><input id="nm" maxlength="18" placeholder="e.g. Tanner Lee" value="${esc(setup.name)}">
+      <label>You play</label><div class="pills">${D.INSTRUMENTS.map(i => `<button data-ins="${i}" class="${setup.instrument === i ? 'sel' : ''}">${i}</button>`).join('')}</div>
+      <label>Genre</label><div class="pills">${D.GENRES.map(g => `<button data-gen="${g}" class="${setup.genre === g ? 'sel' : ''}">${g}<small class="muted" style="display:block">${fits(g)}</small></button>`).join('')}</div>
+      <button class="hot" id="go" style="width:100%;text-align:center;margin-top:22px;font-size:17px">Start your career</button></div>`;
+  }
+  function bindStart() {
+    const nm = $('nm'); nm.oninput = () => setup.name = nm.value;
+    document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { setup.instrument = b.dataset.ins; render(); });
+    document.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => { setup.genre = b.dataset.gen; render(); });
+    $('go').onclick = () => {
+      S = E.newGame(setup.name.trim() || 'Rookie', setup.instrument, setup.genre, (Math.random() * 2 ** 32) >>> 0);
+      S.log = ['D1 You land in New Orleans with $400 and a pawnshop instrument.'];
+      tab = 'day'; save(); render();
+    };
+  }
+
+  S = load();
+  render();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+// Bandstand Star — game data. All names, venues and items are original.
+const GENRES = ['Rock', 'Punk', 'Metal', 'Blues', 'Funk'];
+
+// fit: how much each city's crowds like each genre (multiplier on performance)
+const CITIES = [
+  { id: 'nola', name: 'New Orleans', tier: 0, fameReq: 0, travel: 0, ticket: 12,
+    fit: { Rock: 1.0, Punk: 0.95, Metal: 0.85, Blues: 1.15, Funk: 1.3 }, sky: '#3b1f4a' },
+  { id: 'batonrouge', name: 'Baton Rouge', tier: 1, fameReq: 50, travel: 40, ticket: 10,
+    fit: { Rock: 1.1, Punk: 0.9, Metal: 0.95, Blues: 1.15, Funk: 1.0 }, sky: '#4a2a1f' },
+  { id: 'lafayette', name: 'Lafayette', tier: 1, fameReq: 50, travel: 50, ticket: 10,
+    fit: { Rock: 0.95, Punk: 0.85, Metal: 0.8, Blues: 1.2, Funk: 1.15 }, sky: '#2f3d1f' },
+  { id: 'houston', name: 'Houston', tier: 1, fameReq: 50, travel: 90, ticket: 15,
+    fit: { Rock: 1.05, Punk: 1.0, Metal: 1.2, Blues: 1.1, Funk: 1.0 }, sky: '#1f3a4a' },
+  { id: 'memphis', name: 'Memphis', tier: 1, fameReq: 50, travel: 110, ticket: 14,
+    fit: { Rock: 1.05, Punk: 0.9, Metal: 0.9, Blues: 1.35, Funk: 1.15 }, sky: '#3a1f2a' },
+  { id: 'austin', name: 'Austin', tier: 2, fameReq: 200, travel: 160, ticket: 20,
+    fit: { Rock: 1.2, Punk: 1.15, Metal: 1.0, Blues: 1.1, Funk: 0.95 }, sky: '#4a3a1f' },
+  { id: 'nashville', name: 'Nashville', tier: 2, fameReq: 200, travel: 170, ticket: 20,
+    fit: { Rock: 1.15, Punk: 0.85, Metal: 0.8, Blues: 1.15, Funk: 0.9 }, sky: '#1f2a4a' },
+  { id: 'atlanta', name: 'Atlanta', tier: 2, fameReq: 200, travel: 180, ticket: 22,
+    fit: { Rock: 1.0, Punk: 1.05, Metal: 1.0, Blues: 0.95, Funk: 1.25 }, sky: '#2a1f4a' },
+  { id: 'chicago', name: 'Chicago', tier: 3, fameReq: 600, travel: 320, ticket: 35,
+    fit: { Rock: 1.1, Punk: 1.15, Metal: 1.05, Blues: 1.3, Funk: 1.0 }, sky: '#1f2f3a' },
+  { id: 'la', name: 'Los Angeles', tier: 3, fameReq: 600, travel: 450, ticket: 45,
+    fit: { Rock: 1.2, Punk: 1.2, Metal: 1.25, Blues: 0.9, Funk: 1.05 }, sky: '#4a1f3a' },
+  { id: 'nyc', name: 'New York', tier: 3, fameReq: 600, travel: 420, ticket: 45,
+    fit: { Rock: 1.15, Punk: 1.3, Metal: 1.0, Blues: 1.0, Funk: 1.15 }, sky: '#1f1f2a' },
+];
+
+// Venue sizes by tier; each city gets a named set
+const VENUE_TYPES = [
+  { size: 'Dive bar', cap: 40, minFame: 0, cut: 0.6 },
+  { size: 'Club', cap: 150, minFame: 30, cut: 0.55 },
+  { size: 'Theater', cap: 800, minFame: 250, cut: 0.5 },
+  { size: 'Arena', cap: 6000, minFame: 800, cut: 0.4 },
+  { size: 'Stadium', cap: 30000, minFame: 1300, cut: 0.35 },
+];
+
+const VENUE_NAMES = {
+  nola: ["Lucille's Back Room", 'The Wet Cat Lounge', 'Ironwork Hall', 'Crescent Arena', 'Levee Field'],
+  batonrouge: ['Third Street Tap', 'The Red Stick Club', 'Capitol Playhouse', 'River Center Arena', 'Tiger Field'],
+  lafayette: ['Boudin Bar & Stage', 'The Cypress Room', 'Vermilion Theater', 'Acadiana Dome', 'Prairie Grounds'],
+  houston: ['Westheimer Icehouse', 'The Bayou Room', 'Montrose Theater', 'Gulf Coast Arena', 'Ship Channel Stadium'],
+  memphis: ['Beale Back Door', 'The Pyramid Club', 'Main Street Playhouse', 'Riverside Arena', 'Delta Bowl'],
+  austin: ["Sixth St. Shoebox", 'The Moonlight Tower', 'Congress Avenue Theater', 'Capital Arena', 'Hill Country Field'],
+  nashville: ['Honky Hole', 'The Broadway Loft', 'Lower Broad Theater', 'Music City Arena', 'Cumberland Stadium'],
+  atlanta: ['Little Five Basement', 'The Peachtree Room', 'Ponce Theater', 'Downtown Arena', 'Southern Dome'],
+  chicago: ['Wicker Park Basement', 'The Lake Effect', 'Uptown Theater House', 'Lakeshore Arena', 'Windy Field'],
+  la: ['Sunset Strip Closet', 'The Palm Room', 'Hollywood Hall', 'Pacific Arena', 'Canyon Bowl'],
+  nyc: ['Bowery Basement', 'The Subway Car', 'Broadway Music Hall', 'Five Boroughs Arena', 'Meadowlands Field'],
+};
+
+const VENUES = [];
+for (const c of CITIES) {
+  VENUE_NAMES[c.id].forEach((name, i) => {
+    const t = VENUE_TYPES[i];
+    VENUES.push({ id: `${c.id}-${i}`, city: c.id, name, size: t.size, cap: t.cap, minFame: t.minFame, cut: t.cut });
+  });
+}
+
+// Gear: tier 1 is the starter you own. Price, stars and a deadpan note.
+const GEAR = [
+  { id: 'inst1', slot: 'instrument', tier: 1, name: 'Pawnshop Special', price: 0, stars: 1,
+    desc: 'Came with a sticker from a band nobody remembers. Stays in tune for about one song.' },
+  { id: 'inst2', slot: 'instrument', tier: 2, name: 'Bayou Starliner', price: 500, stars: 2,
+    desc: 'Honest, sturdy, boring. The sedan of instruments.' },
+  { id: 'inst3', slot: 'instrument', tier: 3, name: 'Magnolia Custom', price: 1500, stars: 3,
+    desc: 'People at the bar ask what it is. That is half the point.' },
+  { id: 'inst4', slot: 'instrument', tier: 4, name: 'Delta Royale', price: 4000, stars: 4,
+    desc: 'Hand-finished by a man who will not tell you his name.' },
+  { id: 'inst5', slot: 'instrument', tier: 5, name: 'The Gilded Gator', price: 10000, stars: 5,
+    desc: 'Costs more than your car. Sounds better than your car, too.' },
+  { id: 'amp1', slot: 'amp', tier: 1, name: 'Hand-me-down Practice Amp', price: 0, stars: 1,
+    desc: 'Buzzes when the fridge kicks on.' },
+  { id: 'amp2', slot: 'amp', tier: 2, name: 'Streetcar 30', price: 400, stars: 2,
+    desc: 'Loud enough to annoy the neighbors. A big step up.' },
+  { id: 'amp3', slot: 'amp', tier: 3, name: 'Second Story Stack', price: 1200, stars: 3,
+    desc: 'Needs two people and a bad back to carry up stairs.' },
+  { id: 'amp4', slot: 'amp', tier: 4, name: 'Thunderhead 100', price: 3500, stars: 4,
+    desc: 'Rattles the glasses behind the bar on purpose.' },
+  { id: 'amp5', slot: 'amp', tier: 5, name: 'Hurricane Wall', price: 9000, stars: 5,
+    desc: 'Named after a weather event. Comes with a liability waiver.' },
+];
+
+const GROCERIES = [
+  { id: 'redbeans', name: 'Red Beans Plate', price: 6, hunger: 4, desc: 'Monday special, any day of the week.' },
+  { id: 'poboy', name: 'Fried Shrimp Po-boy', price: 12, hunger: 7, desc: 'Dressed. Crumbs end up in the guitar case.' },
+  { id: 'groceries', name: 'Week of Groceries', price: 35, hunger: 10, desc: 'Rice, eggs, hot sauce and good intentions.' },
+  { id: 'coffee', name: 'Chicory Coffee', price: 3, energy: 2, desc: 'Strong enough to rehearse after a double.' },
+  { id: 'scratch5', name: 'Lucky Pelican Scratch-off', price: 5, scratch: 'small',
+    desc: 'Could make you rich. A stack of them definitely makes you broke.' },
+  { id: 'scratch20', name: 'Gold Rush 7s Scratch-off', price: 20, scratch: 'big',
+    desc: 'Four times the price, four times the regret.' },
+];
+
+// [chance, payout] rows; expected value just under the ticket price
+const SCRATCH_TABLES = {
+  small: [[0.0003, 5000], [0.0015, 500], [0.018, 50], [0.05, 15], [0.18, 5]],
+  big: [[0.0002, 50000], [0.002, 2000], [0.02, 200], [0.08, 40], [0.2, 20]],
+};
+
+const INSTRUMENTS = ['Guitar', 'Bass', 'Drums', 'Keys', 'Vocals', 'Horns'];
+
+const FIRST_NAMES = ['Dee', 'Rory', 'Junie', 'Marcus', 'Tasha', 'Beau', 'Lyle', 'Nadine', 'Theo', 'Simone',
+  'Earl', 'Paz', 'Gus', 'Ivy', 'Dante', 'Remy', 'Coco', 'Wade', 'Odessa', 'Hank', 'Lulu', 'Raf', 'Birdie', 'Sal'];
+const NICKS = ['Two-Strings', 'Sticks', 'Low End', 'Big Hat', 'Shades', 'Late Again', 'Lefty', 'Tex',
+  'Brass', 'Biscuit', 'Smokey', 'Doc', 'Static', 'Chug', 'Slim', 'Pockets'];
+
+const SONG_A = ['Levee', 'Neon', 'Streetcar', 'Midnight', 'Busted', 'Crawfish', 'Humidity', 'Rent Check',
+  'Hurricane', 'Second-Hand', 'Backbeat', 'Gutter', 'Satellite', 'Fever', 'Ferry', 'Pothole', 'Gasoline', 'Sweet Tea'];
+const SONG_B = ['Blues', 'Riot', 'Heart', 'Shuffle', 'Highway', 'Lullaby', 'Breakdown', 'Ghost', 'Parade',
+  'Static', 'Prayer', 'Hangover', 'Swamp', 'Thunder', 'Romance', 'Alibi', 'Jukebox', 'Lights'];
+
+const RENT = 300;
+const START_MONEY = 400;
+const FAME_HALL = 1500;
+const SLOTS = ['Morning', 'Afternoon', 'Night'];
+const MAX_BAND = 3; // bandmates besides you
+
+const DATA = { GENRES, CITIES, VENUES, GEAR, GROCERIES, SCRATCH_TABLES, INSTRUMENTS, FIRST_NAMES, NICKS,
+  SONG_A, SONG_B, RENT, START_MONEY, FAME_HALL, SLOTS, MAX_BAND };
+if (typeof module !== 'undefined') module.exports = DATA; else globalThis.BS_DATA = DATA;
