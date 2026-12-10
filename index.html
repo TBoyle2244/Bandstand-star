@@ -588,9 +588,148 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
+// Bandstand Star — chiptune music and sound effects, made live with Web Audio (no files)
+(function () {
+  let ctx = null, master, musicBus, sfxBus, noiseBuf;
+  let musicOn = true, sfxOn = true, genre = null, timer = null, step = 0, nextT = 0;
+  try { musicOn = localStorage.getItem('bs-music') !== '0'; sfxOn = localStorage.getItem('bs-sfx') !== '0'; } catch (e) {}
+
+  function init() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    // Let sound play even with the iPhone ring/silent switch set to silent (Safari 16.4+)
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    ctx = new AC();
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6; comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 1.4; master.connect(comp);
+    musicBus = ctx.createGain(); musicBus.gain.value = musicOn ? 0.6 : 0; musicBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = sfxOn ? 1 : 0; sfxBus.connect(master);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    if (genre) startLoop();
+  }
+  const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+
+  function tone(bus, t, note, dur, type = 'square', vol = 0.2, slide = 0) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(hz(note), t);
+    if (slide) o.frequency.linearRampToValueAtTime(hz(note + slide), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(bus, t, dur, vol = 0.2, freq = 6000, type = 'highpass') {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(bus); s.start(t); s.stop(t + dur + 0.02);
+  }
+  function kick(t, v = 0.5) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.2);
+  }
+
+  // ---- music: one loop per genre. Chords are root notes; melody is degrees of the scale.
+  const SONGS = {
+    Rock:  { bpm: 124, swing: 0, scale: [0, 3, 5, 7, 10], root: 45, chords: [0, 0, 8, 10, 5, 5, 8, 10], lead: 'square', bass: 'triangle', drums: 'rock' },
+    Punk:  { bpm: 172, swing: 0, scale: [0, 2, 4, 7, 9], root: 47, chords: [0, 5, 7, 5, 0, 5, 7, 7], lead: 'square', bass: 'sawtooth', drums: 'punk' },
+    Metal: { bpm: 140, swing: 0, scale: [0, 1, 3, 5, 7, 8], root: 40, chords: [0, 0, 1, 0, 0, 0, 3, 1], lead: 'sawtooth', bass: 'sawtooth', drums: 'metal' },
+    Blues: { bpm: 92, swing: 0.33, scale: [0, 3, 5, 6, 7, 10], root: 45, chords: [0, 5, 0, 0, 5, 5, 0, 7], lead: 'triangle', bass: 'triangle', drums: 'shuffle' },
+    Funk:  { bpm: 104, swing: 0.12, scale: [0, 3, 5, 7, 10], root: 43, chords: [0, 0, 5, 0, 0, 0, 5, 7], lead: 'square', bass: 'square', drums: 'funk' },
+    Title: { bpm: 100, swing: 0.2, scale: [0, 2, 4, 7, 9], root: 48, chords: [0, 5, 9, 7, 0, 5, 7, 7], lead: 'triangle', bass: 'triangle', drums: 'soft' },
+  };
+  const DRUMS = { // 16 steps: k=kick s=snare h=hat
+    rock: 'k.h.s.h.k.k.s.h.', punk: 'khskkhskkhskkhsk', metal: 'kkhskkhskkhskkhs', shuffle: 'k.hs.hk.hs.hk.hs',
+    funk: 'k.hhs.hkh.khs.hh', soft: 'k...h...k...h...',
+  };
+  // melody: per bar, 8 eighth-notes of scale degrees (null = rest); fixed per genre so it's recognizable
+  function melody(name) {
+    let h = 0; for (const c of name) h = (h * 33 + c.charCodeAt(0)) >>> 0;
+    const r = () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const bars = []; let deg = 2;
+    for (let b = 0; b < 4; b++) {
+      const bar = [];
+      for (let i = 0; i < 8; i++) { if (r() < 0.28) { bar.push(null); continue; } deg = Math.max(0, Math.min(7, deg + Math.floor(r() * 5) - 2)); bar.push(deg); }
+      bars.push(bar);
+    }
+    return bars.concat(bars.map((bar, i) => i === 3 ? bar.map((d, j) => j > 4 ? 0 : d) : bar));
+  }
+  const MEL = {}; for (const k in SONGS) MEL[k] = melody(k);
+
+  function scheduleStep(t) {
+    const S = SONGS[genre], sixteenth = 60 / S.bpm / 4;
+    const bar = Math.floor(step / 16) % 8, s16 = step % 16;
+    const root = S.root + S.chords[bar];
+    const dt = DRUMS[S.drums][s16];
+    if (dt === 'k') kick(t, S.drums === 'soft' ? 0.25 : 0.45);
+    if (dt === 's') noise(musicBus, t, 0.12, 0.22, 1800, 'bandpass');
+    if (dt === 'h' || S.drums === 'punk') noise(musicBus, t, 0.03, 0.06, 8000);
+    if (s16 % (S.drums === 'funk' ? 3 : 4) === 0 || (S.drums === 'metal' && s16 % 2 === 0))
+      tone(musicBus, t, root - 12 + (S.drums === 'funk' && s16 % 6 === 3 ? 12 : 0), sixteenth * (S.drums === 'metal' ? 1.6 : 3), S.bass, 0.22);
+    if (s16 % 2 === 0) {
+      const d = MEL[genre][bar][s16 / 2];
+      if (d !== null && d !== undefined) {
+        const sc = S.scale, n = S.root + 12 + sc[d % sc.length] + 12 * Math.floor(d / sc.length) + (S.chords[bar] > 6 ? 0 : 0);
+        tone(musicBus, t, n, sixteenth * 1.8, S.lead, S.lead === 'sawtooth' ? 0.07 : 0.1);
+      }
+    }
+  }
+  function startLoop() {
+    clearInterval(timer); if (!ctx || !genre) return;
+    step = 0; nextT = ctx.currentTime + 0.1;
+    timer = setInterval(() => {
+      if (!ctx) return; const S = SONGS[genre]; const six = 60 / S.bpm / 4;
+      while (nextT < ctx.currentTime + 0.25) {
+        const swing = step % 2 ? six * S.swing : 0;
+        scheduleStep(nextT + swing); nextT += six; step++;
+      }
+    }, 60);
+  }
+  function music(g) { const k = SONGS[g] ? g : null; if (k === genre) return; genre = k; if (!k) clearInterval(timer); else startLoop(); }
+
+  // ---- sound effects
+  const FX = {
+    tap: t => tone(sfxBus, t, 84, 0.04, 'square', 0.08),
+    cash: t => { tone(sfxBus, t, 88, 0.07, 'square', 0.15); tone(sfxBus, t + 0.07, 95, 0.18, 'square', 0.15); },
+    buy: t => { noise(sfxBus, t, 0.05, 0.15, 3000); tone(sfxBus, t + 0.04, 91, 0.06, 'triangle', 0.2); tone(sfxBus, t + 0.1, 100, 0.2, 'triangle', 0.2); },
+    write: t => [72, 76, 79, 84].forEach((n, i) => tone(sfxBus, t + i * 0.07, n, 0.12, 'triangle', 0.18)),
+    rehearse: t => [64, 67, 71].forEach((n, i) => tone(sfxBus, t + i * 0.06, n, 0.1, 'square', 0.1)),
+    practice: t => [60, 62, 64, 65, 67].forEach((n, i) => tone(sfxBus, t + i * 0.05, n, 0.06, 'square', 0.08)),
+    sleep: t => [79, 76, 72, 67].forEach((n, i) => tone(sfxBus, t + i * 0.16, n, 0.3, 'triangle', 0.14)),
+    bad: t => { tone(sfxBus, t, 50, 0.25, 'sawtooth', 0.15, -4); },
+    event: t => { tone(sfxBus, t, 81, 0.1, 'square', 0.12); tone(sfxBus, t + 0.12, 86, 0.25, 'square', 0.12); },
+    ding: t => tone(sfxBus, t, 96, 0.09, 'triangle', 0.25),
+    splash: t => noise(sfxBus, t, 0.2, 0.2, 900, 'lowpass'),
+    pour: t => noise(sfxBus, t, 0.12, 0.12, 1500, 'bandpass'),
+    travel: t => { tone(sfxBus, t, 55, 0.4, 'sawtooth', 0.08, 7); noise(sfxBus, t, 0.4, 0.05, 400, 'lowpass'); },
+    fame: t => [72, 76, 79, 84, 88].forEach((n, i) => tone(sfxBus, t + i * 0.08, n, 0.2, 'square', 0.12)),
+    gameover: t => [67, 63, 60, 55].forEach((n, i) => tone(sfxBus, t + i * 0.25, n, 0.4, 'triangle', 0.16)),
+    crowd: (t, size = 0.5) => {
+      const dur = 0.8 + size * 1.6;
+      noise(sfxBus, t, dur, 0.05 + size * 0.2, 700 + size * 900, 'bandpass');
+      noise(sfxBus, t + 0.1, dur * 0.8, 0.03 + size * 0.12, 2500, 'bandpass');
+      if (size > 0.6) for (let i = 0; i < 6; i++) tone(sfxBus, t + 0.1 + i * 0.12, 88 + (i % 3) * 2, 0.08, 'square', 0.04);
+    },
+  };
+  function sfx(name, arg) { if (!ctx || !sfxOn || !FX[name]) return; FX[name](ctx.currentTime + 0.01, arg); }
+
+  function setMusic(on) { musicOn = on; try { localStorage.setItem('bs-music', on ? '1' : '0'); } catch (e) {} if (musicBus) musicBus.gain.value = on ? 0.6 : 0; }
+  function setSfx(on) { sfxOn = on; try { localStorage.setItem('bs-sfx', on ? '1' : '0'); } catch (e) {} if (sfxBus) sfxBus.gain.value = on ? 1 : 0; }
+
+  // Browsers only allow audio after a tap
+  const unlock = () => init();
+  document.addEventListener('pointerdown', unlock, true);
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
+
+  window.BS_AUDIO = { sfx, music, setMusic, setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+})();
+
+;
 // Bandstand Star — phone UI
 (function () {
-  const D = window.BS_DATA, E = window.BS_ENGINE;
+  const D = window.BS_DATA, E = window.BS_ENGINE, A = window.BS_AUDIO;
   const KEY = 'bandstand-star-save-v1';
   let S = null, tab = 'day', pending = null, setup = { name: '', instrument: 'Guitar', genre: 'Rock' };
   const $ = id => document.getElementById(id);
@@ -602,9 +741,19 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
+  const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', sleep: 'sleep', buy: 'buy', move: 'buy',
+    billboard: 'fame', record: 'fame', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+  const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
+    const before = S;
     const r = E.doAction(S, id, arg);
     S = r.state; save();
+    if (strip(before) === strip(S)) A.sfx('bad');
+    else if (r.result) { const v = D.VENUES.find(x => x.id === arg); A.sfx('crowd', Math.min(1, r.result.crowd / v.cap * r.result.score)); setTimeout(() => A.sfx('cash'), 900); }
+    else if (S.gameOver && !before.gameOver) A.sfx('gameover');
+    else if (S.event && !before.event) A.sfx('event');
+    else A.sfx(SFX[id] || 'tap', id === 'show' ? 0.4 : undefined);
+    if ([50, 200, 600, D.FAME_HALL].some(t => before.fame < t && S.fame >= t)) setTimeout(() => A.sfx('fame'), 1200);
     if (r.result) showGig(r.result, arg);
     else if (r.log.length) toast(r.log.join(' '));
     render();
@@ -685,6 +834,7 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
   // ---------- screens ----------
   function render() {
     const app = $('app'), nav = $('nav');
+    A.music(!S ? 'Title' : S.gameOver ? null : S.genre);
     if (!S) { nav.style.display = 'none'; app.innerHTML = startScreen(); bindStart(); return; }
     nav.style.display = '';
     const unlocked = D.CITIES.filter(c => c.fameReq <= S.fame);
@@ -709,7 +859,7 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
       ${({ day: dayTab, songs: songsTab, band: bandTab, shop: shopTab, city: cityTab })[tab]()}`;
     nav.innerHTML = [['day', '📅', 'Today'], ['songs', '🎵', 'Songs'], ['band', '🎸', 'Band'], ['shop', '🛒', 'Shop'], ['city', '🗺️', 'City']]
       .map(([id, ic, l]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}"><span>${ic}</span>${l}</button>`).join('');
-    nav.querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.tab; pending = null; render(); window.scrollTo(0, 0); });
+    nav.querySelectorAll('button').forEach(b => b.onclick = () => { A.sfx('tap'); tab = b.dataset.tab; pending = null; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
       const a = b.dataset.act, arg = b.dataset.arg;
       if (a === 'goto') { tab = arg; pending = b.dataset.pending || null; render(); window.scrollTo(0, 0); return; }
@@ -717,6 +867,8 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
       if (a === 'jobs') return jobPicker();
       act(a, arg);
     });
+    const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
+    const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
     if (S.event) eventModal();
     const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
     drawStage();
@@ -743,7 +895,10 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
     <h2>You</h2><div class="list"><div class="card">${statLines(S.stats)}
       <div class="meter" style="margin-top:6px">Gear: ${gearName('instrument')} + ${gearName('amp')}</div></div></div>
     <h2>Recent</h2><div class="log">${S.log.slice(0, 12).map(l => `<p>${esc(l)}</p>`).join('') || '<p>Welcome to New Orleans. Rent is due every 7 days.</p>'}</div>
-    <h2>Game</h2><div class="list">${btn('new', 'New career', 'Erases this save')}</div>`;
+    <h2>Game</h2><div class="grid">
+      <button id="tMusic">Music: ${A.musicOn ? 'On' : 'Off'}<small>Chiptune for your genre</small></button>
+      <button id="tSfx">Sound effects: ${A.sfxOn ? 'On' : 'Off'}<small>Taps, cash, crowds</small></button></div>
+    <div class="list" style="margin-top:8px">${btn('new', 'New career', 'Erases this save')}</div>`;
   }
   const gearName = slot => D.GEAR.find(g => g.slot === slot && g.tier === S.gear[slot]).name;
   function statLines(st) {
@@ -871,6 +1026,7 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
     const pct = Math.round((0.5 + perf * 0.9) * 100);
     m.querySelector('.card').innerHTML = `<h3>Shift over</h3><p>${label}</p><p class="meter">Pay: ${pct}% of a normal shift.</p>
       <button class="gold" style="width:100%;text-align:center">Collect pay</button>`;
+    A.sfx(perf > 0.6 ? 'fame' : 'tap');
     m.querySelector('button').onclick = () => { m.remove(); cb(perf); };
   }
 
@@ -884,13 +1040,13 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
       g.style.cssText = `position:absolute;width:44px;height:52px;left:${Math.random() * (w - 48)}px;top:-56px;display:flex;align-items:flex-end;justify-content:center`;
       g.innerHTML = '<div style="width:26px;height:36px;background:linear-gradient(#fff6 0 18%,#ffb648 18%);border:3px solid #f3ecdc;border-top:0;border-radius:0 0 5px 5px"></div>';
       const o = { el: g, y: -56, v: 0.11 + Math.random() * 0.05 + (performance.now() - t0) / DUR * 0.12 };
-      g.addEventListener('pointerdown', e => { e.preventDefault(); if (over || o.done) return; o.done = true; caught++; g.style.transform = 'scale(1.3)'; g.style.opacity = '0'; setTimeout(() => g.remove(), 120); });
+      g.addEventListener('pointerdown', e => { e.preventDefault(); if (over || o.done) return; o.done = true; caught++; A.sfx('ding'); g.style.transform = 'scale(1.3)'; g.style.opacity = '0'; setTimeout(() => g.remove(), 120); });
       box.appendChild(g); live.push(o);
     }
     function tick(now) {
       const el = now - t0, dt = Math.min(50, now - (last || now)); last = now;
       if (el < DUR && now - (tick.sp || 0) > Math.max(330, 650 - el / 25)) { spawn(); tick.sp = now; }
-      for (const o of live) if (!o.done) { o.y += o.v * dt; o.el.style.top = o.y + 'px'; if (o.y > H - 50) { o.done = true; dropped++; o.el.style.filter = 'grayscale(1)'; o.el.style.opacity = '.4'; } }
+      for (const o of live) if (!o.done) { o.y += o.v * dt; o.el.style.top = o.y + 'px'; if (o.y > H - 50) { o.done = true; dropped++; A.sfx('splash'); o.el.style.filter = 'grayscale(1)'; o.el.style.opacity = '.4'; } }
       info.textContent = `${Math.max(0, Math.ceil((DUR - el) / 1000))}s · ${caught} caught · ${dropped} spilled`;
       if (el < DUR + 1500 && live.some(o => !o.done) || el < DUR) return requestAnimationFrame(tick);
       over = true; const total = caught + dropped; const perf = total ? caught / total : 0;
@@ -912,7 +1068,7 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
     function next() { cur = Math.floor(Math.random() * G.length); rec.style.setProperty('--c', colors[Math.floor(Math.random() * 5)]); lbl.textContent = G[cur]; }
     box.querySelectorAll('[data-g]').forEach(b => b.addEventListener('pointerdown', e => {
       e.preventDefault(); if (done) return;
-      if (+b.dataset.g === cur) { right++; lbl.style.color = 'var(--moss)'; } else { wrong++; lbl.style.color = 'var(--bad)'; }
+      if (+b.dataset.g === cur) { right++; A.sfx('ding'); lbl.style.color = 'var(--moss)'; } else { wrong++; A.sfx('bad'); lbl.style.color = 'var(--bad)'; }
       setTimeout(() => lbl.style.color = '', 120); next();
     }));
     next();
@@ -952,17 +1108,17 @@ Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, D
       e.preventDefault(); if (done) return;
       const g = b.dataset.ing;
       if (g === order.recipe[step]) {
-        step++; const layer = document.createElement('div'); layer.style.cssText = `height:${60 / order.recipe.length}px;background:${COL[g]}`; $b('#cup').appendChild(layer);
-        if (step === order.recipe.length) { served++; $b('#say').textContent = 'Thanks!'; $b('#say').style.color = 'var(--moss)'; setTimeout(() => { if (!done) { $b('#say').style.color = ''; newOrder(); } }, 250); }
+        step++; A.sfx('pour'); const layer = document.createElement('div'); layer.style.cssText = `height:${60 / order.recipe.length}px;background:${COL[g]}`; $b('#cup').appendChild(layer);
+        if (step === order.recipe.length) { served++; A.sfx('cash'); $b('#say').textContent = 'Thanks!'; $b('#say').style.color = 'var(--moss)'; setTimeout(() => { if (!done) { $b('#say').style.color = ''; newOrder(); } }, 250); }
         else drawRecipe();
-      } else { dumped++; step = 0; $b('#cup').innerHTML = ''; $b('#say').style.color = 'var(--bad)'; setTimeout(() => $b('#say').style.color = '', 200); drawRecipe(); }
+      } else { dumped++; A.sfx('splash'); step = 0; $b('#cup').innerHTML = ''; $b('#say').style.color = 'var(--bad)'; setTimeout(() => $b('#say').style.color = '', 200); drawRecipe(); }
     }));
     newOrder();
     (function tick(now) {
       const el = now - t0;
       const left = 1 - (now - waitT.start) / waitT.len;
       $b('#pat').style.width = Math.max(0, left * 100) + '%'; $b('#pat').style.background = left < 0.3 ? 'var(--bad)' : 'var(--moss)';
-      if (left <= 0 && step < order.recipe.length) { walked++; newOrder(); }
+      if (left <= 0 && step < order.recipe.length) { walked++; A.sfx('bad'); newOrder(); }
       info.textContent = `${Math.max(0, Math.ceil((DUR - el) / 1000))}s · ${served} served`;
       if (el < DUR) return requestAnimationFrame(tick);
       done = true; const perf = Math.max(0, Math.min(1, (served - dumped * 0.5 - walked * 0.5) / 8));

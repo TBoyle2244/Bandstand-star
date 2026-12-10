@@ -1,6 +1,6 @@
 // Bandstand Star — phone UI
 (function () {
-  const D = window.BS_DATA, E = window.BS_ENGINE;
+  const D = window.BS_DATA, E = window.BS_ENGINE, A = window.BS_AUDIO;
   const KEY = 'bandstand-star-save-v1';
   let S = null, tab = 'day', pending = null, setup = { name: '', instrument: 'Guitar', genre: 'Rock' };
   const $ = id => document.getElementById(id);
@@ -12,9 +12,19 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
+  const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', sleep: 'sleep', buy: 'buy', move: 'buy',
+    billboard: 'fame', record: 'fame', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+  const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
+    const before = S;
     const r = E.doAction(S, id, arg);
     S = r.state; save();
+    if (strip(before) === strip(S)) A.sfx('bad');
+    else if (r.result) { const v = D.VENUES.find(x => x.id === arg); A.sfx('crowd', Math.min(1, r.result.crowd / v.cap * r.result.score)); setTimeout(() => A.sfx('cash'), 900); }
+    else if (S.gameOver && !before.gameOver) A.sfx('gameover');
+    else if (S.event && !before.event) A.sfx('event');
+    else A.sfx(SFX[id] || 'tap', id === 'show' ? 0.4 : undefined);
+    if ([50, 200, 600, D.FAME_HALL].some(t => before.fame < t && S.fame >= t)) setTimeout(() => A.sfx('fame'), 1200);
     if (r.result) showGig(r.result, arg);
     else if (r.log.length) toast(r.log.join(' '));
     render();
@@ -95,6 +105,7 @@
   // ---------- screens ----------
   function render() {
     const app = $('app'), nav = $('nav');
+    A.music(!S ? 'Title' : S.gameOver ? null : S.genre);
     if (!S) { nav.style.display = 'none'; app.innerHTML = startScreen(); bindStart(); return; }
     nav.style.display = '';
     const unlocked = D.CITIES.filter(c => c.fameReq <= S.fame);
@@ -119,7 +130,7 @@
       ${({ day: dayTab, songs: songsTab, band: bandTab, shop: shopTab, city: cityTab })[tab]()}`;
     nav.innerHTML = [['day', '📅', 'Today'], ['songs', '🎵', 'Songs'], ['band', '🎸', 'Band'], ['shop', '🛒', 'Shop'], ['city', '🗺️', 'City']]
       .map(([id, ic, l]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}"><span>${ic}</span>${l}</button>`).join('');
-    nav.querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.tab; pending = null; render(); window.scrollTo(0, 0); });
+    nav.querySelectorAll('button').forEach(b => b.onclick = () => { A.sfx('tap'); tab = b.dataset.tab; pending = null; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
       const a = b.dataset.act, arg = b.dataset.arg;
       if (a === 'goto') { tab = arg; pending = b.dataset.pending || null; render(); window.scrollTo(0, 0); return; }
@@ -127,6 +138,8 @@
       if (a === 'jobs') return jobPicker();
       act(a, arg);
     });
+    const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
+    const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
     if (S.event) eventModal();
     const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
     drawStage();
@@ -153,7 +166,10 @@
     <h2>You</h2><div class="list"><div class="card">${statLines(S.stats)}
       <div class="meter" style="margin-top:6px">Gear: ${gearName('instrument')} + ${gearName('amp')}</div></div></div>
     <h2>Recent</h2><div class="log">${S.log.slice(0, 12).map(l => `<p>${esc(l)}</p>`).join('') || '<p>Welcome to New Orleans. Rent is due every 7 days.</p>'}</div>
-    <h2>Game</h2><div class="list">${btn('new', 'New career', 'Erases this save')}</div>`;
+    <h2>Game</h2><div class="grid">
+      <button id="tMusic">Music: ${A.musicOn ? 'On' : 'Off'}<small>Chiptune for your genre</small></button>
+      <button id="tSfx">Sound effects: ${A.sfxOn ? 'On' : 'Off'}<small>Taps, cash, crowds</small></button></div>
+    <div class="list" style="margin-top:8px">${btn('new', 'New career', 'Erases this save')}</div>`;
   }
   const gearName = slot => D.GEAR.find(g => g.slot === slot && g.tier === S.gear[slot]).name;
   function statLines(st) {
@@ -281,6 +297,7 @@
     const pct = Math.round((0.5 + perf * 0.9) * 100);
     m.querySelector('.card').innerHTML = `<h3>Shift over</h3><p>${label}</p><p class="meter">Pay: ${pct}% of a normal shift.</p>
       <button class="gold" style="width:100%;text-align:center">Collect pay</button>`;
+    A.sfx(perf > 0.6 ? 'fame' : 'tap');
     m.querySelector('button').onclick = () => { m.remove(); cb(perf); };
   }
 
@@ -294,13 +311,13 @@
       g.style.cssText = `position:absolute;width:44px;height:52px;left:${Math.random() * (w - 48)}px;top:-56px;display:flex;align-items:flex-end;justify-content:center`;
       g.innerHTML = '<div style="width:26px;height:36px;background:linear-gradient(#fff6 0 18%,#ffb648 18%);border:3px solid #f3ecdc;border-top:0;border-radius:0 0 5px 5px"></div>';
       const o = { el: g, y: -56, v: 0.11 + Math.random() * 0.05 + (performance.now() - t0) / DUR * 0.12 };
-      g.addEventListener('pointerdown', e => { e.preventDefault(); if (over || o.done) return; o.done = true; caught++; g.style.transform = 'scale(1.3)'; g.style.opacity = '0'; setTimeout(() => g.remove(), 120); });
+      g.addEventListener('pointerdown', e => { e.preventDefault(); if (over || o.done) return; o.done = true; caught++; A.sfx('ding'); g.style.transform = 'scale(1.3)'; g.style.opacity = '0'; setTimeout(() => g.remove(), 120); });
       box.appendChild(g); live.push(o);
     }
     function tick(now) {
       const el = now - t0, dt = Math.min(50, now - (last || now)); last = now;
       if (el < DUR && now - (tick.sp || 0) > Math.max(330, 650 - el / 25)) { spawn(); tick.sp = now; }
-      for (const o of live) if (!o.done) { o.y += o.v * dt; o.el.style.top = o.y + 'px'; if (o.y > H - 50) { o.done = true; dropped++; o.el.style.filter = 'grayscale(1)'; o.el.style.opacity = '.4'; } }
+      for (const o of live) if (!o.done) { o.y += o.v * dt; o.el.style.top = o.y + 'px'; if (o.y > H - 50) { o.done = true; dropped++; A.sfx('splash'); o.el.style.filter = 'grayscale(1)'; o.el.style.opacity = '.4'; } }
       info.textContent = `${Math.max(0, Math.ceil((DUR - el) / 1000))}s · ${caught} caught · ${dropped} spilled`;
       if (el < DUR + 1500 && live.some(o => !o.done) || el < DUR) return requestAnimationFrame(tick);
       over = true; const total = caught + dropped; const perf = total ? caught / total : 0;
@@ -322,7 +339,7 @@
     function next() { cur = Math.floor(Math.random() * G.length); rec.style.setProperty('--c', colors[Math.floor(Math.random() * 5)]); lbl.textContent = G[cur]; }
     box.querySelectorAll('[data-g]').forEach(b => b.addEventListener('pointerdown', e => {
       e.preventDefault(); if (done) return;
-      if (+b.dataset.g === cur) { right++; lbl.style.color = 'var(--moss)'; } else { wrong++; lbl.style.color = 'var(--bad)'; }
+      if (+b.dataset.g === cur) { right++; A.sfx('ding'); lbl.style.color = 'var(--moss)'; } else { wrong++; A.sfx('bad'); lbl.style.color = 'var(--bad)'; }
       setTimeout(() => lbl.style.color = '', 120); next();
     }));
     next();
@@ -362,17 +379,17 @@
       e.preventDefault(); if (done) return;
       const g = b.dataset.ing;
       if (g === order.recipe[step]) {
-        step++; const layer = document.createElement('div'); layer.style.cssText = `height:${60 / order.recipe.length}px;background:${COL[g]}`; $b('#cup').appendChild(layer);
-        if (step === order.recipe.length) { served++; $b('#say').textContent = 'Thanks!'; $b('#say').style.color = 'var(--moss)'; setTimeout(() => { if (!done) { $b('#say').style.color = ''; newOrder(); } }, 250); }
+        step++; A.sfx('pour'); const layer = document.createElement('div'); layer.style.cssText = `height:${60 / order.recipe.length}px;background:${COL[g]}`; $b('#cup').appendChild(layer);
+        if (step === order.recipe.length) { served++; A.sfx('cash'); $b('#say').textContent = 'Thanks!'; $b('#say').style.color = 'var(--moss)'; setTimeout(() => { if (!done) { $b('#say').style.color = ''; newOrder(); } }, 250); }
         else drawRecipe();
-      } else { dumped++; step = 0; $b('#cup').innerHTML = ''; $b('#say').style.color = 'var(--bad)'; setTimeout(() => $b('#say').style.color = '', 200); drawRecipe(); }
+      } else { dumped++; A.sfx('splash'); step = 0; $b('#cup').innerHTML = ''; $b('#say').style.color = 'var(--bad)'; setTimeout(() => $b('#say').style.color = '', 200); drawRecipe(); }
     }));
     newOrder();
     (function tick(now) {
       const el = now - t0;
       const left = 1 - (now - waitT.start) / waitT.len;
       $b('#pat').style.width = Math.max(0, left * 100) + '%'; $b('#pat').style.background = left < 0.3 ? 'var(--bad)' : 'var(--moss)';
-      if (left <= 0 && step < order.recipe.length) { walked++; newOrder(); }
+      if (left <= 0 && step < order.recipe.length) { walked++; A.sfx('bad'); newOrder(); }
       info.textContent = `${Math.max(0, Math.ceil((DUR - el) / 1000))}s · ${served} served`;
       if (el < DUR) return requestAnimationFrame(tick);
       done = true; const perf = Math.max(0, Math.min(1, (served - dumped * 0.5 - walked * 0.5) / 8));
