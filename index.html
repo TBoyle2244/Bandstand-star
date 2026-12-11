@@ -298,13 +298,25 @@ const TOUR_TIERS = [
 ];
 Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
 
+// ---- v1.4: sound engineer, merch, record labels
+const ENGINEER_TIP = { rate: 0.10, max: 250 };
+const SHIRT = { cost: 5, unlockCrowd: 25, packs: [25, 50, 100, 250] };
+const shirtPrice = fame => fame >= 1000 ? 35 : fame >= 600 ? 30 : fame >= 200 ? 25 : 20;
+const LABELS = [
+  { id: 'crescent', name: 'Crescent Moon Records', minCrowd: 250, advance: [1500, 3000], perRecord: 1, showCut: 5,
+    desc: 'A scrappy local label run out of a former laundromat on St. Claude.' },
+  { id: 'gulf', name: 'Gulfstream Music Group', minCrowd: 1500, advance: [8000, 15000], perRecord: 2, showCut: 7,
+    desc: 'A national label with radio connections and a very long contract.' },
+];
+Object.assign(DATA, { ENGINEER_TIP, SHIRT, shirtPrice, LABELS });
+
 ;
 // Bandstand Star — game engine. Pure logic, no DOM.
 (function (root) {
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -432,6 +444,25 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     s.paperUnread = true;
   }
 
+  // ---- record labels
+  function refreshLabelOffers(s) {
+    s.labelOffers = [];
+    if (s.label) return;
+    for (const L of D.LABELS) if (s.bestCrowd >= L.minCrowd)
+      s.labelOffers.push({ id: L.id, name: L.name, desc: L.desc, perRecord: L.perRecord, showCut: L.showCut,
+        advance: Math.round((L.advance[0] + rng(s) * (L.advance[1] - L.advance[0])) / 100) * 100 });
+  }
+  function labelWeekly(s, log) {
+    if (s.label) {
+      let copies = 0;
+      for (const a of s.albums) if (a.label) { const w = Math.floor((s.day - a.day) / 7); copies += Math.round(Math.pow(a.rating, 1.4) * (15 + s.fame * 0.4) * Math.pow(0.85, w)); }
+      if (copies > 0) { const pay = copies * s.label.perRecord; s.money += pay; s.recordsSold += copies; log.push(`💿 ${s.label.name}: ${copies.toLocaleString()} records sold this week. Your royalties: $${pay.toLocaleString()}.`); }
+    } else {
+      const had = s.labelOffers.length; refreshLabelOffers(s);
+      if (s.labelOffers.length && !had) log.push('📞 A record label called. Check the Songs tab for their offer.');
+    }
+  }
+
   // ---- band chemistry
   const bandMood = s => s.band.length ? s.band.reduce((a, b) => a + (b.mood ?? 7), 0) / s.band.length : 10;
   function moodShift(s, d, who) {
@@ -557,6 +588,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       }
       refreshPool(s);
       if (!s.gameOver) bandWeekly(s, log);
+      if (!s.gameOver) labelWeekly(s, log);
     }
     if (s.band.length && s.day - s.lastGigDay > 5 && !s.tour) moodShift(s, -0.15);
     // Skills get rusty after 3 days with no practice, rehearsal or gig
@@ -686,6 +718,26 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   const verdictFor = score => score > 1 ? 'They went wild.' : score > 0.7 ? 'Solid show.' : score > 0.45 ? 'Polite applause.' : 'Rough night. The bartender turned the TV back on.';
   function hallCheck(s, log) { if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); } }
 
+  // After every show: tip the sound engineer, split the fee, then sell merch and records at the table
+  function settleShow(s, fee, crowd, score, log) {
+    const tip = Math.min(D.ENGINEER_TIP.max, Math.round(fee * D.ENGINEER_TIP.rate));
+    const pay = Math.round((fee - tip) / (1 + s.band.length));
+    s.money += pay;
+    const parts = [`Fee $${fee}, $${tip} tip to the sound engineer, your cut $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}.`];
+    if (!s.merchUnlocked && crowd >= D.SHIRT.unlockCrowd) { s.merchUnlocked = true; parts.push('👕 You drew 25+ people: you can sell T-shirts now (Band tab).'); }
+    let merch = 0, recs = 0;
+    if (s.merchUnlocked && s.shirts > 0) {
+      const sold = Math.min(s.shirts, Math.round(crowd * clamp(0.04 + score * 0.06, 0.03, 0.12)));
+      if (sold > 0) { merch = sold * D.shirtPrice(s.fame); s.shirts -= sold; s.shirtsSold += sold; s.money += merch; parts.push(`Sold ${sold} T-shirts for $${merch}.`); }
+    }
+    if (s.label && s.albums.some(a => a.label)) {
+      const sold = Math.round(crowd * clamp(0.02 + score * 0.03, 0.02, 0.06));
+      if (sold > 0) { recs = sold * s.label.showCut; s.money += recs; s.recordsSold += sold; parts.push(`Sold ${sold} records at the merch table: $${recs}.`); }
+    }
+    if (s.merchUnlocked && s.shirts === 0 && merch === 0) parts.push('No shirts left to sell!');
+    return { pay, tip, merch, recs, note: parts.join(' ') };
+  }
+
   function gig(s, venueId, log) {
     const v = D.VENUES.find(x => x.id === venueId);
     if (!v || v.city !== s.city) return log.push("That venue isn't in this city."), null;
@@ -698,14 +750,14 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     const fest = s.festivalUntil >= s.day ? 1.5 : 1;
     const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * fest * (s.hygiene <= 0 ? 0.75 : 1))));
     const gross = Math.round(crowd * c.ticket * v.cut * clamp(score, 0.2, 1.3));
-    const pay = Math.round(gross / (1 + s.band.length));
+    const money = settleShow(s, gross, crowd, score, log), pay = money.pay;
     const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
-    s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
+    s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     moodShift(s, score > 0.7 ? 0.5 : score < 0.45 ? -0.5 : 0.1);
     s.lastShow = { day: s.day, venue: v.name, city: c.name, crowd, cap: v.cap, score10: showScore10(score, crowd / v.cap), best: setlist(s)[0].title, good: s.lastPerf.good, bad: s.lastPerf.bad };
-    log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} Your cut: $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}. +${fameGain} fame.`);
+    log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} +${fameGain} fame. ${money.note}`);
     hallCheck(s, log);
-    return { crowd, score: r1(score * 100) / 100, pay, fameGain, venue: { name: v.name, size: v.size, cap: v.cap } };
+    return { crowd, score: r1(score * 100) / 100, pay, fameGain, fee: gross, tip: money.tip, merch: money.merch, recs: money.recs, venue: { name: v.name, size: v.size, cap: v.cap } };
   }
 
   function tourShow(s, log) {
@@ -716,18 +768,18 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     const score = perform(s, match);
     // Openers play to a half-full room that fills as people arrive for the headliner
     const crowd = Math.max(1, Math.round(T.cap * clamp(0.3 + score * 0.35, 0.3, 0.85)));
-    const pay = Math.round(T.pay / (1 + s.band.length));
     const fameGain = r1(((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score * match * 0.7) + 1);
     const insp = 0.3;
-    s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
+    const fee = T.pay, money = settleShow(s, fee, crowd, score, log), pay = money.pay;
+    s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     s.stats.inspiration = r1(clamp(s.stats.inspiration + insp, 0, 10));
     T.playedDay = s.day; T.shows += 1; T.earned += pay;
     moodShift(s, score > 0.7 ? 0.4 : score < 0.45 ? -0.3 : 0.1);
     s.lastShow = { day: s.day, venue: `${city(s).name} ${T.venue}`, city: city(s).name, crowd, cap: T.cap, score10: showScore10(score, 0.5 + score * 0.3), best: setlist(s)[0].title, opener: T.headliner, match, headGenre: T.genre, good: s.lastPerf.good, bad: s.lastPerf.bad };
     const fitNote = match >= 1 ? '' : match >= 0.8 ? ` Their ${T.genre} fans warmed up to you.` : ` A ${T.genre} crowd wasn't sure what to make of you.`;
-    log.push(`Opened for ${T.headliner} in ${city(s).name}: ${crowd.toLocaleString()} people. ${verdictFor(score)}${fitNote} Your cut: $${pay}. +${fameGain} fame. Watching them play: +${insp} inspiration.`);
+    log.push(`Opened for ${T.headliner} in ${city(s).name}: ${crowd.toLocaleString()} people. ${verdictFor(score)}${fitNote} +${fameGain} fame. Watching them play: +${insp} inspiration. ${money.note}`);
     hallCheck(s, log);
-    return { crowd, score: r1(score * 100) / 100, pay, fameGain, venue: { name: `${city(s).name} ${T.venue} · opening for ${T.headliner}`, size: T.venue, cap: T.cap } };
+    return { crowd, score: r1(score * 100) / 100, pay, fameGain, fee, tip: money.tip, merch: money.merch, recs: money.recs, venue: { name: `${city(s).name} ${T.venue} · opening for ${T.headliner}`, size: T.venue, cap: T.cap } };
   }
 
   function doAction(state, id, arg) {
@@ -745,6 +797,23 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       travel: 'The tour decides where you go next.', show: 'You see the headliner every night already.', move: "You can't move apartments from the road.",
       record: 'No studio time while you are on tour.', joinBand: 'Finish the tour before switching bands.', tourAccept: "You're already on a tour." };
     if (s.tour && TOUR_BLOCK[id]) { log.push(TOUR_BLOCK[id]); return done(); }
+    if (id === 'buyShirts') {
+      const n = Number(arg);
+      if (!s.merchUnlocked) { log.push('Draw 25 people at a show before anybody wants your shirt.'); return done(); }
+      if (!D.SHIRT.packs.includes(n)) { log.push('Pick a pack size.'); return done(); }
+      const cost = n * D.SHIRT.cost;
+      if (s.money < cost) { log.push(`${n} shirts cost $${cost}.`); return done(); }
+      s.money -= cost; s.shirts += n; log.push(`Printed ${n} T-shirts for $${cost}. You sell them for $${D.shirtPrice(s.fame)} each at shows.`);
+      return done();
+    }
+    if (id === 'signLabel') {
+      const o = s.labelOffers.find(x => x.id === arg);
+      if (!o || s.label) { log.push('That offer is off the table.'); return done(); }
+      s.label = { name: o.name, perRecord: o.perRecord, showCut: o.showCut, advance: o.advance, signedDay: s.day };
+      s.money += o.advance; s.labelOffers = [];
+      log.push(`🖋️ You signed with ${o.name}! $${o.advance.toLocaleString()} advance. They pay for your next albums, $${o.perRecord} per record sold each week, and $${o.showCut} per record you sell at shows.`);
+      return done();
+    }
     if (id === 'memberGear') {
       const m = s.band.find(b => b.id === arg);
       if (!m) { log.push("They're not in the band."); return done(); }
@@ -804,7 +873,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     }
     if (id === 'record') {
       const fresh = s.songs.filter(x => !x.recorded);
-      const cost = D.albumCost(s.albums.length);
+      const cost = s.label ? 0 : D.albumCost(s.albums.length);
       if (fresh.length < 5) { log.push('An album needs 5 songs you haven\'t recorded yet.'); return done(); }
       if (s.slot !== 0) { log.push('Studio time takes the whole day. Book it in the morning.'); return done(); }
       if (s.money < cost) { log.push(`Studio time costs $${cost}.`); return done(); }
@@ -812,12 +881,13 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       const rating = r1(tracks.reduce((a, x) => a + x.quality + x.player * 0.1, 0) / tracks.length);
       const n = s.albums.length + 1;
       const fame = r1(rating * 12 * (1 + s.albums.length * 0.4));
-      const royalty = Math.round(rating * (8 + s.fame * 0.06));
+      const royalty = s.label ? 0 : Math.round(rating * (8 + s.fame * 0.06));
       const title = `${pick(s, D.SONG_A)} ${pick(s, ['Sessions', 'Nights', 'Tapes', 'Gospel', 'Hymns', 'Live in the Den'])}`;
       tracks.forEach(x => x.recorded = true);
       s.money -= cost; s.fame = r1(s.fame + fame); s.slot = 3; s.energy = clamp(s.energy - 4, 0, 10);
-      s.albums.push({ n, title, rating, royalty });
-      log.push(`Recorded album #${n}, "${title}" (${rating}★). +${fame} fame, about $${royalty}/day in royalties to start.`);
+      s.albums.push({ n, title, rating, royalty, label: s.label ? s.label.name : null, day: s.day });
+      log.push(s.label ? `Recorded album #${n}, "${title}" (${rating}★) for ${s.label.name}. They paid for the studio. +${fame} fame. Sales get paid weekly, and you can sell copies at shows.`
+        : `Recorded album #${n}, "${title}" (${rating}★). +${fame} fame, about $${royalty}/day in royalties to start.`);
       if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); }
       return done();
     }
@@ -981,7 +1051,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     } catch { return null; }
   }
 
-  const API = { memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -993,6 +1063,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'Show money: the sound engineer gets a 10% tip (up to $250), T-shirt sales at shows, and record label deals with weekly sales and records sold at shows.',
     'The Daily Riff now looks like a real newspaper, with a masthead, a press photo of your band, a Riff Rating, charts and classified ads.',
     'Bandmates now have their own technique, gear and cohesion scores and a specialty genre. You can buy them better gear.',
     'The Daily Riff reviews now spell out what was good and what was bad about your show.',
@@ -1044,9 +1115,16 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     { title: 'Gigs', body: [
       'Gigs are at Night. Go to the City tab and pick a venue. The bigger the room, the more fame it needs: dive bar 0, club 30, theater 250, arena 800, stadium 1,300.',
       'A great show comes from: good songs, knowing them well, band cohesion, technique, good gear, a full band, a crowd that likes your genre, being fed and clean, and being fired up from seeing a show.',
-      'Each city likes some genres more than others; the City tab tells you. Gig pay is split evenly with your bandmates.',
+      'Each city likes some genres more than others; the City tab tells you.',
+      'Show money: from every show fee, 10% (up to $250) goes to the sound engineer as a tip. The rest is split evenly between you and your bandmates. Merch and record sales come on top.',
       'Gigs are animated. Tap Skip to jump to the result.',
       'Storms cancel every gig that night. Festival weekends bring 1.5× crowds for 3 nights.',
+    ] },
+    { title: 'Merch and record deals', body: [
+      'T-shirts: once a show draws 25 or more people, the Merch table opens on the Band tab. You print shirts in packs for $5 each, then sell them at every gig and tour show. They sell for $20 at first, $25 at 200 fame, $30 at 600 and $35 at 1,000. Better shows sell more. When you run out, you sell nothing, so keep stock.',
+      'Record labels: once you play to 250+ people in one night, Crescent Moon Records calls; at 1,500+ people, Gulfstream Music Group does too. Offers show up on the Songs tab, next to Albums.',
+      'Signing pays an advance right away. After that, the label pays for your albums. Every rent day you get paid per record sold that week, and sales fade as an album gets older. At every show you also sell records at the merch table for a cut per copy.',
+      'Before you sign, albums cost money to record and pay small daily royalties instead.',
     ] },
     { title: 'The Daily Riff (newspaper)', body: [
       'The morning after any show, The Daily Riff runs a review that scores your show out of 10. It names what worked and what didn\'t: specific songs, technique, band cohesion, gear, crowd fit, bandmates by name (who stole the show, who was shaky, who is in the wrong genre), even if you looked starving.',
@@ -1250,7 +1328,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', buyShirts: 'buy', signLabel: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -1559,6 +1637,11 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
         ${btn('fire', 'Let go', 'The others get nervous', { arg: b.id })}</div></div>`; }).join('')}
       <p class="muted">${S.band.length ? 'Each bandmate has a technique, gear and cohesion score and a specialty genre. Members play best in their own genre, cohesion grows as you rehearse and gig together, and you can buy them better gear. Bandmates take an equal cut. Good gigs, tours and rehearsals keep them happy. Long gaps without gigs, missed rent and bad shows wear them down. Unhappy or outgrown members leave for other bands.' : S.kickedOut ? 'You got voted out of your last band. Recruit new players below, or join another band.' : 'Playing solo caps your shows. Recruit some players below.'}</p>
     </div>
+    <h2>Merch table</h2><div class="list"><div class="card">${S.merchUnlocked
+      ? `<div class="row"><b>👕 Band T-shirts</b><span class="tag">${S.shirts} in stock</span></div>
+        <p class="meter" style="margin:6px 0">Printing costs $${D.SHIRT.cost} a shirt. You sell them for <b>$${D.shirtPrice(S.fame)}</b> at every gig and tour show; the price goes up as you get more famous. ${S.shirtsSold} sold so far.</p>
+        <div class="grid" style="padding:0">${D.SHIRT.packs.map(n => btn('buyShirts', `Print ${n}`, money(n * D.SHIRT.cost), { arg: String(n), off: S.money < n * D.SHIRT.cost || S.gameOver })).join('')}</div>`
+      : '<p class="meter" style="margin:0">Play a show with 25 or more people and you can start selling T-shirts.</p>'}</div></div>
     <h2>Bands looking for ${/^[AEIOU]/.test(S.instrument) ? 'an' : 'a'} ${esc(S.instrument.toLowerCase())} player</h2><div class="list">${offers.length ? offers.map(o => `
       <div class="card"><div class="row"><b>${esc(o.name)}</b><span class="tag">${esc(o.genre)} · ${o.fame} fame</span></div>
       <p class="meter" style="margin:6px 0">${o.members.map(m => `${esc(m.name)} (${esc(m.instrument)})`).join(', ')}</p>
@@ -1671,11 +1754,21 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     m.querySelector('#jYes').onclick = () => { m.remove(); act('joinBand', id); };
   }
 
+  function labelBox() {
+    if (S.label) return `<div class="card" style="border-color:var(--lamp)"><div class="row"><b>🖋️ Signed to ${esc(S.label.name)}</b></div>
+      <p class="meter" style="margin:6px 0 0">They pay for your albums. You get $${S.label.perRecord} per record sold each week, and $${S.label.showCut} per record you sell at shows. ${S.recordsSold.toLocaleString()} records sold so far.</p></div>`;
+    const offers = S.labelOffers || [];
+    if (!offers.length) return `<div class="card meter">No record deal yet. Labels start calling once you play to 250+ people in one night (your best so far: ${S.bestCrowd}).</div>`;
+    return offers.map(o => `<div class="card" style="border-color:var(--lamp)"><div class="row"><b>📞 ${esc(o.name)}</b><span class="tag">$${o.advance.toLocaleString()} advance</span></div>
+      <p class="meter" style="margin:6px 0">${esc(o.desc)} They pay for your albums, $${o.perRecord} per record sold each week, and $${o.showCut} per record you sell at shows.</p>
+      ${btn('signLabel', 'Sign the deal', null, { arg: o.id, cls: 'gold', off: S.gameOver })}</div>`).join('');
+  }
   function albumCard() {
-    const fresh = S.songs.filter(x => !x.recorded).length, cost = D.albumCost(S.albums.length);
-    const sub = fresh < 5 ? `Needs 5 unrecorded songs (you have ${fresh})` : S.slot !== 0 ? 'Takes a whole day: book it in the morning' : `${money(cost)} · uses the whole day`;
+    const fresh = S.songs.filter(x => !x.recorded).length, cost = S.label ? 0 : D.albumCost(S.albums.length);
+    const sub = fresh < 5 ? `Needs 5 unrecorded songs (you have ${fresh})` : S.slot !== 0 ? 'Takes a whole day: book it in the morning' : S.label ? `Free: ${S.label.name} pays · uses the whole day` : `${money(cost)} · uses the whole day`;
     return `<h2>Albums · ${S.albums.length}</h2><div class="list">
-      ${S.albums.map(a => `<div class="card row"><span><b>#${a.n} ${esc(a.title)}</b></span><span class="meter">${a.rating}★ · $${Math.round(a.royalty)}/day</span></div>`).join('')}
+      ${labelBox()}
+      ${S.albums.map(a => `<div class="card row"><span><b>#${a.n} ${esc(a.title)}</b>${a.label ? `<br><span class="meter">${esc(a.label)}</span>` : ''}</span><span class="meter">${a.rating}★ · ${a.label ? 'paid weekly' : `$${Math.round(a.royalty)}/day`}</span></div>`).join('')}
       ${btn('record', 'Record an album', sub, { cls: 'gold', off: fresh < 5 || S.slot !== 0 || S.money < cost || S.gameOver })}
       <p class="muted">Albums give fame right away, then royalties every morning that slowly fade.</p></div>`;
   }

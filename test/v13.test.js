@@ -44,7 +44,7 @@ test('full tour: shows pay, gas is charged each drive, rent still due, bonus at 
     s = act(feed(s), 'sleep');
   }
   assert.equal(shows, o.days); assert.equal(s.toursDone, 1);
-  const expected = 2000 - o.gas * o.days + o.pay * o.days - (s.day > 7 ? 300 * Math.floor((s.day - 1) / 7) : 0);
+  const expected = 2000 - o.gas * o.days + (o.pay - Math.min(250, Math.round(o.pay * 0.1))) * o.days - (s.day > 7 ? 300 * Math.floor((s.day - 1) / 7) : 0);
   assert.equal(s.money, expected);
 });
 

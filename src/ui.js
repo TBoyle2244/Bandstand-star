@@ -13,7 +13,7 @@
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', buyShirts: 'buy', signLabel: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -322,6 +322,11 @@
         ${btn('fire', 'Let go', 'The others get nervous', { arg: b.id })}</div></div>`; }).join('')}
       <p class="muted">${S.band.length ? 'Each bandmate has a technique, gear and cohesion score and a specialty genre. Members play best in their own genre, cohesion grows as you rehearse and gig together, and you can buy them better gear. Bandmates take an equal cut. Good gigs, tours and rehearsals keep them happy. Long gaps without gigs, missed rent and bad shows wear them down. Unhappy or outgrown members leave for other bands.' : S.kickedOut ? 'You got voted out of your last band. Recruit new players below, or join another band.' : 'Playing solo caps your shows. Recruit some players below.'}</p>
     </div>
+    <h2>Merch table</h2><div class="list"><div class="card">${S.merchUnlocked
+      ? `<div class="row"><b>👕 Band T-shirts</b><span class="tag">${S.shirts} in stock</span></div>
+        <p class="meter" style="margin:6px 0">Printing costs $${D.SHIRT.cost} a shirt. You sell them for <b>$${D.shirtPrice(S.fame)}</b> at every gig and tour show; the price goes up as you get more famous. ${S.shirtsSold} sold so far.</p>
+        <div class="grid" style="padding:0">${D.SHIRT.packs.map(n => btn('buyShirts', `Print ${n}`, money(n * D.SHIRT.cost), { arg: String(n), off: S.money < n * D.SHIRT.cost || S.gameOver })).join('')}</div>`
+      : '<p class="meter" style="margin:0">Play a show with 25 or more people and you can start selling T-shirts.</p>'}</div></div>
     <h2>Bands looking for ${/^[AEIOU]/.test(S.instrument) ? 'an' : 'a'} ${esc(S.instrument.toLowerCase())} player</h2><div class="list">${offers.length ? offers.map(o => `
       <div class="card"><div class="row"><b>${esc(o.name)}</b><span class="tag">${esc(o.genre)} · ${o.fame} fame</span></div>
       <p class="meter" style="margin:6px 0">${o.members.map(m => `${esc(m.name)} (${esc(m.instrument)})`).join(', ')}</p>
@@ -434,11 +439,21 @@
     m.querySelector('#jYes').onclick = () => { m.remove(); act('joinBand', id); };
   }
 
+  function labelBox() {
+    if (S.label) return `<div class="card" style="border-color:var(--lamp)"><div class="row"><b>🖋️ Signed to ${esc(S.label.name)}</b></div>
+      <p class="meter" style="margin:6px 0 0">They pay for your albums. You get $${S.label.perRecord} per record sold each week, and $${S.label.showCut} per record you sell at shows. ${S.recordsSold.toLocaleString()} records sold so far.</p></div>`;
+    const offers = S.labelOffers || [];
+    if (!offers.length) return `<div class="card meter">No record deal yet. Labels start calling once you play to 250+ people in one night (your best so far: ${S.bestCrowd}).</div>`;
+    return offers.map(o => `<div class="card" style="border-color:var(--lamp)"><div class="row"><b>📞 ${esc(o.name)}</b><span class="tag">$${o.advance.toLocaleString()} advance</span></div>
+      <p class="meter" style="margin:6px 0">${esc(o.desc)} They pay for your albums, $${o.perRecord} per record sold each week, and $${o.showCut} per record you sell at shows.</p>
+      ${btn('signLabel', 'Sign the deal', null, { arg: o.id, cls: 'gold', off: S.gameOver })}</div>`).join('');
+  }
   function albumCard() {
-    const fresh = S.songs.filter(x => !x.recorded).length, cost = D.albumCost(S.albums.length);
-    const sub = fresh < 5 ? `Needs 5 unrecorded songs (you have ${fresh})` : S.slot !== 0 ? 'Takes a whole day: book it in the morning' : `${money(cost)} · uses the whole day`;
+    const fresh = S.songs.filter(x => !x.recorded).length, cost = S.label ? 0 : D.albumCost(S.albums.length);
+    const sub = fresh < 5 ? `Needs 5 unrecorded songs (you have ${fresh})` : S.slot !== 0 ? 'Takes a whole day: book it in the morning' : S.label ? `Free: ${S.label.name} pays · uses the whole day` : `${money(cost)} · uses the whole day`;
     return `<h2>Albums · ${S.albums.length}</h2><div class="list">
-      ${S.albums.map(a => `<div class="card row"><span><b>#${a.n} ${esc(a.title)}</b></span><span class="meter">${a.rating}★ · $${Math.round(a.royalty)}/day</span></div>`).join('')}
+      ${labelBox()}
+      ${S.albums.map(a => `<div class="card row"><span><b>#${a.n} ${esc(a.title)}</b>${a.label ? `<br><span class="meter">${esc(a.label)}</span>` : ''}</span><span class="meter">${a.rating}★ · ${a.label ? 'paid weekly' : `$${Math.round(a.royalty)}/day`}</span></div>`).join('')}
       ${btn('record', 'Record an album', sub, { cls: 'gold', off: fresh < 5 || S.slot !== 0 || S.money < cost || S.gameOver })}
       <p class="muted">Albums give fame right away, then royalties every morning that slowly fade.</p></div>`;
   }

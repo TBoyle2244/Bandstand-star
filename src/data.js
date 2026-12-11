@@ -172,3 +172,15 @@ const TOUR_TIERS = [
   { tier: 3, minFame: 600, venue: 'Stadium', cap: 20000, days: [6, 14], pay: [1200, 4000], gas: [90, 160] },
 ];
 Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
+
+// ---- v1.4: sound engineer, merch, record labels
+const ENGINEER_TIP = { rate: 0.10, max: 250 };
+const SHIRT = { cost: 5, unlockCrowd: 25, packs: [25, 50, 100, 250] };
+const shirtPrice = fame => fame >= 1000 ? 35 : fame >= 600 ? 30 : fame >= 200 ? 25 : 20;
+const LABELS = [
+  { id: 'crescent', name: 'Crescent Moon Records', minCrowd: 250, advance: [1500, 3000], perRecord: 1, showCut: 5,
+    desc: 'A scrappy local label run out of a former laundromat on St. Claude.' },
+  { id: 'gulf', name: 'Gulfstream Music Group', minCrowd: 1500, advance: [8000, 15000], perRecord: 2, showCut: 7,
+    desc: 'A national label with radio connections and a very long contract.' },
+];
+Object.assign(DATA, { ENGINEER_TIP, SHIRT, shirtPrice, LABELS });

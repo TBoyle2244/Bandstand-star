@@ -5,6 +5,7 @@
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'Show money: the sound engineer gets a 10% tip (up to $250), T-shirt sales at shows, and record label deals with weekly sales and records sold at shows.',
     'The Daily Riff now looks like a real newspaper, with a masthead, a press photo of your band, a Riff Rating, charts and classified ads.',
     'Bandmates now have their own technique, gear and cohesion scores and a specialty genre. You can buy them better gear.',
     'The Daily Riff reviews now spell out what was good and what was bad about your show.',
@@ -56,9 +57,16 @@
     { title: 'Gigs', body: [
       'Gigs are at Night. Go to the City tab and pick a venue. The bigger the room, the more fame it needs: dive bar 0, club 30, theater 250, arena 800, stadium 1,300.',
       'A great show comes from: good songs, knowing them well, band cohesion, technique, good gear, a full band, a crowd that likes your genre, being fed and clean, and being fired up from seeing a show.',
-      'Each city likes some genres more than others; the City tab tells you. Gig pay is split evenly with your bandmates.',
+      'Each city likes some genres more than others; the City tab tells you.',
+      'Show money: from every show fee, 10% (up to $250) goes to the sound engineer as a tip. The rest is split evenly between you and your bandmates. Merch and record sales come on top.',
       'Gigs are animated. Tap Skip to jump to the result.',
       'Storms cancel every gig that night. Festival weekends bring 1.5× crowds for 3 nights.',
+    ] },
+    { title: 'Merch and record deals', body: [
+      'T-shirts: once a show draws 25 or more people, the Merch table opens on the Band tab. You print shirts in packs for $5 each, then sell them at every gig and tour show. They sell for $20 at first, $25 at 200 fame, $30 at 600 and $35 at 1,000. Better shows sell more. When you run out, you sell nothing, so keep stock.',
+      'Record labels: once you play to 250+ people in one night, Crescent Moon Records calls; at 1,500+ people, Gulfstream Music Group does too. Offers show up on the Songs tab, next to Albums.',
+      'Signing pays an advance right away. After that, the label pays for your albums. Every rent day you get paid per record sold that week, and sales fade as an album gets older. At every show you also sell records at the merch table for a cut per copy.',
+      'Before you sign, albums cost money to record and pay small daily royalties instead.',
     ] },
     { title: 'The Daily Riff (newspaper)', body: [
       'The morning after any show, The Daily Riff runs a review that scores your show out of 10. It names what worked and what didn\'t: specific songs, technique, band cohesion, gear, crowd fit, bandmates by name (who stole the show, who was shaky, who is in the wrong genre), even if you looked starving.',
