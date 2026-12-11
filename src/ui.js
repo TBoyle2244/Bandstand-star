@@ -124,6 +124,7 @@
       m.querySelector('#gNow').textContent = 'Encore!';
       m.querySelector('#gOut').innerHTML = `<p style="margin:0 0 4px">${esc(line)}</p>
         <p class="meter" style="margin:0 0 8px">Crowd ${res.crowd.toLocaleString()} / ${v.cap.toLocaleString()} · Show rating ${Math.round(res.score * 100)}</p>
+        <p class="meter" style="margin:0 0 8px">📰 The Daily Riff reviews this show tomorrow morning, after you sleep.</p>
         <button class="gold" style="width:100%;text-align:center">Load out</button>`;
       m.querySelector('#gOut button').onclick = () => { cancelAnimationFrame(raf); m.remove(); };
     }
@@ -320,7 +321,8 @@
       ${T ? btn('ffWeek', '⏩ Next 7 days', 'Keep touring', { off: !!S.event }) : btn('ffRest', '🛋️ Take time off', S.retired ? 'Skip ahead a year' : 'Rest for a week', { off: !!S.event })}
       ${!T && !S.retired ? btn('ffYear', '📅 Take a year off', '4 weeks, no shows', { off: !!S.event }) : ''}
     </div>`;
-    return `${tourBox}${legendBox}${paperBtn}${ff}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
+    const reviewSoon = S.lastShow && S.lastShow.day === S.day ? `<div class="list" style="margin-top:12px"><div class="card meter">📰 Tonight's show gets reviewed in tomorrow's Daily Riff. Sleep to read it.</div></div>` : '';
+    return `${tourBox}${legendBox}${reviewSoon}${paperBtn}${ff}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
       ${S.fullTime ? btn('jobs', 'Day job', 'You quit: full-time musician', { off: true }) : btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
