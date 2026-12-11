@@ -13,7 +13,7 @@
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', buyShirts: 'buy', signLabel: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', planTour: 'travel', legendShow: null, buyShirts: 'buy', signLabel: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -205,10 +205,10 @@
       <canvas id="stage" aria-label="Stage"></canvas>
       <div class="hud">
         <div><div class="big">${esc(S.name)}</div><div class="muted">${esc(S.genre)} · ${esc(S.instrument)} · ${esc(city().name)}</div></div>
-        <div class="when"><div class="big money">${money(S.money)}</div>Day ${S.day} · ${S.slot > 2 ? 'Late night' : D.SLOTS[S.slot]}</div>
+        <div class="when"><div class="big money">${money(S.money)}</div>Year ${E.year(S)} · Day ${S.day} · ${S.slot > 2 ? 'Late night' : D.SLOTS[S.slot]}<br><span class="muted">Age ${E.age(S)}</span></div>
       </div>
       <div class="bars">${bar('Hunger', S.hunger)}${bar('Hygiene', S.hygiene)}${bar('Energy', S.energy)}</div>
-      <div class="fame">Fame ${Math.round(S.fame)}${next ? ` / ${next} ${next === D.FAME_HALL ? 'Hall of Fame' : 'next cities'}` : ' · Hall of Famer'} · rent $${E.home(S).rent} in ${daysToRent} day${daysToRent > 1 ? 's' : ''}<i><b style="width:${pct}%"></b></i></div>
+      <div class="fame">Fame ${Math.round(S.fame)}${S.hallOfFame ? ` · Europe ${Math.round(S.fameEU || 0)}` : ''}${next ? ` / ${next} ${next === D.FAME_HALL ? 'Hall of Fame' : 'next cities'}` : ' · Hall of Famer'} · rent $${E.home(S).rent} in ${daysToRent} day${daysToRent > 1 ? 's' : ''}<i><b style="width:${pct}%"></b></i></div>
       ${S.gameOver ? `<div class="warn">Evicted. Your career ended on day ${S.day} with ${Math.round(S.fame)} fame and ${S.gigs} gigs played. <button class="hot" id="again" style="margin-top:8px;width:100%;text-align:center">New career</button></div>` : ''}
       ${S.evictionWarning && !S.gameOver ? '<div class="warn">Eviction warning: miss the next rent and you\'re out.</div>' : ''}
       ${S.sickDay && S.sickDay === S.day - 1 ? '<div class="warn">🤒 You lost a day sick in bed from skipping meals. Eat!</div>' : ''}
@@ -216,7 +216,9 @@
       ${S.buff && S.buff.until >= S.day ? `<div class="warn" style="border-color:var(--lamp);background:#3a2c16">🔥 ${esc(S.buff.name)}: +${Math.round(S.buff.bonus * 100)}% on your next gig.</div>` : ''}
       ${S.stormDay === S.day ? '<div class="warn">⛈️ Storm tonight: every club is closed.</div>' : ''}
       ${S.festivalUntil >= S.day ? '<div class="warn" style="border-color:var(--moss);background:#163a2a">🎺 Festival crowds: gigs draw 50% more people.</div>' : ''}
-      ${S.hallOfFame ? '<div class="warn" style="border-color:var(--lamp);background:#3a2c16">🏆 Hall of Famer. Keep playing for bigger crowds.</div>' : ''}
+      ${S.retired ? `<div class="warn" style="border-color:var(--lamp);background:#3a2c16">🌅 Retired after ${E.year(S) - 1 > 0 ? E.year(S) - 1 : 1} years. Legend shows left this year: ${D.LEGEND_SHOWS_PER_YEAR - (S.legendYear === E.year(S) ? S.legendShows : 0)}. <button id="summaryBtn" style="margin-top:8px;width:100%;text-align:center">Career summary</button></div>` : ''}
+      ${!S.retired && S.restUntil > S.day ? `<div class="warn">🛋️ Resting: ${S.restUntil - S.day} more days before you can tour again.</div>` : ''}
+      ${goalsCard()}
       ${({ day: dayTab, songs: songsTab, band: bandTab, shop: shopTab, city: cityTab })[tab]()}`;
     nav.innerHTML = [['day', '📅', 'Today'], ['songs', '🎵', 'Songs'], ['band', '🎸', 'Band'], ['shop', '🛒', 'Shop'], ['city', '🗺️', 'City']]
       .map(([id, ic, l]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}"><span>${ic}</span>${l}</button>`).join('');
@@ -229,6 +231,8 @@
       act(a, arg);
     });
     app.querySelectorAll('[data-join]').forEach(b => b.onclick = () => confirmJoin(b.dataset.join));
+    bindPlanner();
+    const sb = $('summaryBtn'); if (sb) sb.onclick = summaryModal;
     const hb = $('helpBtn'); if (hb) hb.onclick = helpModal;
     const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
     const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
@@ -244,19 +248,47 @@
       class="${opts.cls || ''}" ${opts.off ? 'disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
   }
 
+  function goalsCard() {
+    const g = S.goals || {};
+    const steps = [['hof', 'Hall of Fame', S.hallOfFame], ['us1', '#1 in America', g.us1], ['eu1', '#1 in Europe', g.eu1], ['world1', '#1 in the world', g.world1]];
+    const nextIdx = steps.findIndex(x => !x[2]);
+    if (!S.hallOfFame && S.fame < 200) return '';
+    return `<div class="list" style="margin-top:12px"><div class="card"><div class="row"><b>Career goals</b><span class="meter">${nextIdx < 0 ? 'All done!' : `Next: ${steps[nextIdx][1]}`}</span></div>
+      <div class="meter" style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${steps.map((x, i) => `<span class="tag" style="${x[2] ? 'border-color:var(--moss);color:var(--moss)' : i === nextIdx ? 'border-color:var(--lamp);color:var(--lamp)' : ''}">${x[2] ? '✓ ' : ''}${x[1]}</span>`).join('')}</div>
+      ${S.paper ? `<p class="meter" style="margin:6px 0 0">Latest charts: #${S.paper.usRank} U.S.${S.paper.intl ? ` · #${S.paper.intl.euRank} Europe · #${S.paper.intl.worldRank} world` : ''}</p>` : ''}</div></div>`;
+  }
+  function summaryModal() {
+    const g = S.goals || {}, b = S.best || {};
+    const rows = [['Years active', Math.max(1, (S.retired ? Math.ceil((S.retiredDay - 1) / D.DAYS_PER_YEAR) : E.year(S)))], ['Age', E.age(S)], ['Shows played', S.gigs], ['Biggest crowd', S.bestCrowd.toLocaleString()],
+      ['Albums', S.albums.length], ['Records sold', (S.recordsSold || 0).toLocaleString()], ['T-shirts sold', (S.shirtsSold || 0).toLocaleString()], ['Tours finished', S.toursDone || 0],
+      ['Fame (U.S. / Europe)', `${Math.round(S.fame).toLocaleString()} / ${Math.round(S.fameEU || 0).toLocaleString()}`], ['Best U.S. chart spot', b.us ? `#${b.us}` : '—'],
+      ['Hall of Fame', g.hof ? `Day ${g.hof}` : '—'], ['#1 in America', g.us1 ? `Day ${g.us1}` : '—'], ['#1 in Europe', g.eu1 ? `Day ${g.eu1}` : '—'], ['#1 in the world', g.world1 ? `Day ${g.world1}` : '—']];
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card" style="max-height:88vh;overflow:auto"><h3>${esc(S.bandName || S.name)}: career summary</h3>
+      ${rows.map(([k, v]) => `<div class="row meter" style="padding:4px 0;border-bottom:1px solid var(--edge)"><span>${k}</span><b style="color:var(--ink)">${v}</b></div>`).join('')}
+      <button class="gold" style="width:100%;text-align:center;margin-top:12px">Close</button></div>`;
+    document.body.appendChild(m); m.querySelector('button').onclick = () => m.remove();
+  }
+
   function dayTab() {
     const late = S.slot > 2, night = S.slot === 2, off = S.gameOver;
     const e = S.energy;
     const T = S.tour;
-    const tourBox = T ? `<div class="list" style="margin-top:12px"><div class="card" style="border-color:var(--lamp)">
+    const tourBox = T && T.kind === 'headline' ? `<div class="list" style="margin-top:12px"><div class="card" style="border-color:var(--lamp)">
+      <div class="row"><b>🎤 ${esc(T.headliner)}</b><span class="tag">${esc(D.HEADLINE_TYPES.find(x => x.id === T.type).name)}</span></div>
+      <p class="meter" style="margin:6px 0">Show ${T.dayIndex + 1} of ${T.days} · tonight: ${esc(city().name)} ${esc(T.venue)}${T.opener ? ` · opener: ${esc(T.opener.name)}` : ''} · so far ${T.earned >= 0 ? '+' : '−'}$${Math.abs(T.earned).toLocaleString()}${T.missed ? ' · ⚠️ missed 1 show' : ''}</p>
+      <p class="meter" style="margin:0 0 8px">Next stops: ${T.route.slice(T.dayIndex + 1).map(id => esc(D.CITIES.find(c => c.id === id).name)).join(' → ') || 'last show!'}</p>
+      ${btn('tourShow', T.playedDay === S.day ? 'Show played ✓' : 'Play tonight\'s show', night ? '3 energy' : 'Doors open at night', { cls: night && T.playedDay !== S.day ? 'hot' : '', off: off || !night || T.playedDay === S.day || e < 3 })}
+      </div></div>` : T ? `<div class="list" style="margin-top:12px"><div class="card" style="border-color:var(--lamp)">
       <div class="row"><b>🚐 Opening for ${esc(T.headliner)}</b><span class="tag">${esc(T.genre)}</span></div>
       <p class="meter" style="margin:6px 0">Show ${T.dayIndex + 1} of ${T.days} · tonight: ${esc(city().name)} ${esc(T.venue)} · $${Math.round(T.pay / (1 + S.band.length))} your cut · gas $${T.gas}/drive${T.missed ? ' · ⚠️ missed 1 show' : ''}</p>
       <p class="meter" style="margin:0 0 8px">Next stops: ${T.route.slice(T.dayIndex + 1).map(id => esc(D.CITIES.find(c => c.id === id).name)).join(' → ') || 'last show!'}</p>
       ${btn('tourShow', T.playedDay === S.day ? 'Set played ✓' : 'Play opening set', night ? '3 energy' : 'Doors open at night', { cls: night && T.playedDay !== S.day ? 'hot' : '', off: off || !night || T.playedDay === S.day || e < 3 })}
       </div></div>` : '';
-    const tourOff = !!T;
+    const tourOff = !!T || S.retired;
     const paperBtn = S.paper && S.paper.day === S.day ? `<div class="list" style="margin-top:12px"><button id="readPaper" class="gold">📰 Read today's Daily Riff<small>Last night: ${S.paper.score10}/10 · #${S.paper.usRank} in the U.S. · #${S.paper.nolaRank} in New Orleans</small></button></div>` : '';
-    return `${tourBox}${paperBtn}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
+    const legendBox = S.retired ? `<div class="list" style="margin-top:12px">${btn('legendShow', '🌟 Play a legend show', night ? `Stadium in ${esc(city().name)} · 4 energy` : 'At night · up to 4 a year', { cls: night ? 'hot' : 'gold', off: off || !night || e < 4 || (S.legendYear === E.year(S) && S.legendShows >= D.LEGEND_SHOWS_PER_YEAR) })}</div>` : '';
+    return `${tourBox}${legendBox}${paperBtn}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
       ${btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
@@ -309,7 +341,7 @@
       ${scoreBar('Technique', m.stats.technique, 10, 'var(--neon)')}
       ${scoreBar('Gear', g, 5, 'var(--lamp)')}
       ${scoreBar('Cohesion', coh, 10, 'var(--moss)')}
-      <div class="meter" style="margin-top:2px">Creativity ${m.stats.creativity} · Luck ${m.stats.luck}</div>`;
+      <div class="meter" style="margin-top:2px">Age ${E.memberAge(S, m)}${m.retireAge ? ` · retires around ${m.retireAge}` : ''} · Creativity ${m.stats.creativity} · Luck ${m.stats.luck}</div>`;
   }
   function bandTab() {
     const pool = E.recruitPool(S), avg = E.bandMood(S);
@@ -392,8 +424,8 @@
     const critic = CRITICS[h % CRITICS.length];
     const stars = Math.round(P.score10) / 2;
     const starTxt = '★'.repeat(Math.floor(stars)) + (stars % 1 ? '½' : '') + '☆'.repeat(5 - Math.ceil(stars));
-    const chart = (rows, rank, total) => `<table class="chart">${rows.map(x => `<tr class="${x.you ? 'you' : ''}"><td class="rk">${x.rank}</td><td class="nm"><span>${esc(x.name)}</span><i></i></td><td class="fm">${x.fame.toLocaleString()}</td></tr>`).join('')}
-      ${rank > rows.length ? `<tr><td></td><td class="nm" style="color:var(--faded)"><span>· · ·</span></td><td></td></tr><tr class="you"><td class="rk">${rank}</td><td class="nm"><span>${esc(S.bandName || S.name)}</span><i></i></td><td class="fm">${Math.round(S.fame).toLocaleString()}</td></tr>` : ''}</table>`;
+    const chart = (rows, rank, total, youFame = S.fame) => `<table class="chart">${rows.map(x => `<tr class="${x.you ? 'you' : ''}"><td class="rk">${x.rank}</td><td class="nm"><span>${esc(x.name)}</span><i></i></td><td class="fm">${x.fame.toLocaleString()}</td></tr>`).join('')}
+      ${rank > rows.length ? `<tr><td></td><td class="nm" style="color:var(--faded)"><span>· · ·</span></td><td></td></tr><tr class="you"><td class="rk">${rank}</td><td class="nm"><span>${esc(S.bandName || S.name)}</span><i></i></td><td class="fm">${Math.round(youFame).toLocaleString()}</td></tr>` : ''}</table>`;
     const deck = P.score10 >= 7 ? 'A night the regulars will be talking about' : P.score10 >= 5 ? 'Some good moments, some to forget' : 'There is work to do';
     const wanted = !S.band.some(b => b.instrument === 'Drums') && S.instrument !== 'Drums' ? [`Drummer Wanted`, `${S.bandName || S.name} seeks steady hands. Must own sticks. Apply at the back bar.`] : null;
     const ads = [wanted || ADS[h % ADS.length], ADS[(h >>> 3) % ADS.length === h % ADS.length ? (h + 1) % ADS.length : (h >>> 3) % ADS.length]];
@@ -420,6 +452,10 @@
           <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.usRank} of ${P.usTotal} (${arrow(P.usMove)})</p></div>
         <div><div class="kicker" style="margin-bottom:2px">New Orleans top 5</div>${chart(P.nola, P.nolaRank, P.nolaTotal || P.nola.length)}
           <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.nolaRank} (${arrow(P.nolaMove)})</p></div>
+        ${P.intl ? `<div><div class="kicker" style="margin-bottom:2px">Europe top 5</div>${chart(P.intl.eu, P.intl.euRank, 0, S.fameEU || 0)}
+          <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.intl.euRank} in Europe (${arrow(P.intl.euMove)})</p></div>
+        <div><div class="kicker" style="margin-bottom:2px">World top 5</div>${chart(P.intl.world, P.intl.worldRank, 0, S.fame + (S.fameEU || 0))}
+          <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.intl.worldRank} in the world (${arrow(P.intl.worldMove)})</p></div>` : ''}
       </div>
       <div class="sect" style="font-size:12px">Classifieds</div>
       <div class="ads">${ads.map(([t, b]) => `<div class="ad"><b>${esc(t)}</b>${esc(b)}</div>`).join('')}</div>
@@ -485,6 +521,41 @@
         ${btn('move', S.home === h.id ? 'You live here' : `Move in · ${money(h.fee)}`, null, { arg: h.id, off: S.home === h.id || S.money < h.fee || S.gameOver })}</div>`).join('')}</div>`;
   }
 
+  let plan = { region: 'us', type: 'bars', shows: 5, opener: '' };
+  function tourPlanner() {
+    if (S.tour) return '';
+    if (S.fame < 30) return `<h2>Your own tour</h2><div class="list"><div class="card meter">Once you have about 30 fame you can book your own headline tour of bars, then clubs, theaters, outdoor amphitheaters, arenas, stadiums and touring festivals.</div></div>`;
+    const eu = plan.region === 'eu', f = eu ? Math.max(S.fameEU || 0, S.fame * 0.3) : S.fame;
+    const types = D.HEADLINE_TYPES.map(t => { const ok = f >= t.minFame * 0.5; return `<button data-ptype="${t.id}" ${ok ? '' : 'disabled'} style="${plan.type === t.id ? 'border-color:var(--neon);color:var(--neon)' : ''}">${t.name}<small>${ok ? `up to ${t.cap.toLocaleString()} · best at ${t.minFame}+ fame` : `needs ${Math.ceil(t.minFame * 0.5)} fame`}</small></button>`; }).join('');
+    if (!D.HEADLINE_TYPES.some(t => t.id === plan.type && f >= t.minFame * 0.5)) plan.type = 'bars';
+    const t = D.HEADLINE_TYPES.find(x => x.id === plan.type);
+    const est = E.estimateHeadline(S, plan.type, plan.opener, plan.region);
+    const openers = S.openerOptions || [];
+    const travel = eu && city().region !== 'eu' ? D.EUROPE_FLIGHT : t.gas;
+    const why = S.restUntil > S.day ? `Resting ${S.restUntil - S.day} more days` : t.van && !S.van ? 'Needs a van (Shop)' : !S.songs.length ? 'Write songs first' : S.slot !== 0 ? 'Tours leave in the morning' : S.money < travel + t.prod ? `Need $${(travel + t.prod).toLocaleString()} up front` : '';
+    return `<h2>Your own tour</h2><div class="list"><div class="card">
+      ${S.hallOfFame ? `<div class="pills" style="margin-bottom:8px">${['us', 'eu'].map(r => `<button data-preg="${r}" style="${plan.region === r ? 'border-color:var(--neon);color:var(--neon)' : ''}">${r === 'us' ? 'United States' : 'Europe'}</button>`).join('')}</div>` : ''}
+      <div class="meter" style="margin-bottom:4px">Venues</div><div class="grid" style="padding:0">${types}</div>
+      <div class="meter" style="margin:10px 0 4px">Shows</div><div class="pills">${D.TOUR_LENGTHS.map(n => `<button data-pshows="${n}" style="${plan.shows === n ? 'border-color:var(--neon);color:var(--neon)' : ''}">${n}</button>`).join('')}</div>
+      ${t.festival ? '<p class="meter" style="margin:10px 0 0">Festivals pay you a flat fee per show. No production costs and no opener.</p>' : `<div class="meter" style="margin:10px 0 4px">Opening band</div><div class="list" style="padding:0">
+        <button data-popener="" style="${!plan.opener ? 'border-color:var(--neon);color:var(--neon)' : ''}">No opener<small>Save the fee</small></button>
+        ${openers.map(o => `<button data-popener="${esc(o.name)}" style="${plan.opener === o.name ? 'border-color:var(--neon);color:var(--neon)' : ''}">${esc(o.name)}<small>${esc(o.genre)} · ${o.fame} fame · $${Math.round(t.cap * 0.4 + o.fame * 2).toLocaleString()}/show · +${Math.round((E.openerBoost(S, o) - 1) * 100)}% crowd</small></button>`).join('') || '<p class="meter">No smaller bands available to open right now. More appear each week.</p>'}</div>`}
+      <div class="card" style="margin-top:10px;background:#1f1830">
+        <div class="row meter"><span>Expected crowd</span><b style="color:var(--ink)">${est.crowd.toLocaleString()} / ${t.cap.toLocaleString()}</b></div>
+        <div class="row meter"><span>Ticket money per show</span><b style="color:var(--ink)">$${est.gross.toLocaleString()}</b></div>
+        <div class="row meter"><span>Production, opener, travel</span><b style="color:var(--ink)">−$${est.costs.toLocaleString()}</b></div>
+        <div class="row"><span>About per show</span><b style="color:${est.net >= 0 ? 'var(--moss)' : 'var(--bad)'}">${est.net >= 0 ? '+' : '−'}$${Math.abs(est.net).toLocaleString()}</b></div>
+        <p class="muted" style="margin:6px 0 0">A guess for a decent show, before the band's split, merch and the engineer's tip. Big rooms you can't fill lose money.${eu && city().region !== 'eu' ? ` Flights to Europe: $${D.EUROPE_FLIGHT}.` : ''}</p></div>
+      <button id="bookTour" class="gold" style="width:100%;text-align:center;margin-top:10px" ${why || S.gameOver ? 'disabled' : ''}>${why || `Book ${plan.shows} ${t.name.toLowerCase()} shows`}</button>
+      </div></div>`;
+  }
+  function bindPlanner() {
+    document.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => { plan.type = b.dataset.ptype; if (plan.type === 'festival') plan.opener = ''; render(); });
+    document.querySelectorAll('[data-pshows]').forEach(b => b.onclick = () => { plan.shows = +b.dataset.pshows; render(); });
+    document.querySelectorAll('[data-popener]').forEach(b => b.onclick = () => { plan.opener = b.dataset.popener; render(); });
+    document.querySelectorAll('[data-preg]').forEach(b => b.onclick = () => { plan.region = b.dataset.preg; render(); });
+    const bt = $('bookTour'); if (bt) bt.onclick = () => act('planTour', JSON.stringify(plan));
+  }
   function tourOffers() {
     if (S.tour) return `<h2>On tour</h2><div class="list"><div class="card meter">You're opening for ${esc(S.tour.headliner)}. The tour picks your next city.</div></div>`;
     const offers = S.tourOffers || [];
@@ -518,7 +589,8 @@
     return `<h2>${esc(c.name)}</h2><div class="list"><div class="card meter">The crowd here ${fitWord(c.fit[S.genre])} ${esc(S.genre)}. Tickets ${money(c.ticket)}.
       ${c.id !== 'nola' ? 'Rent back home is still due every 7 days.' : 'Home sweet cramped home.'}</div>
       ${!S.songs.length ? '<div class="card">Write at least one song before you can book a gig.</div>' : ''}${venues}</div>
-      ${tourOffers()}
+      ${S.retired ? '' : tourPlanner()}
+      ${S.retired ? '' : tourOffers()}
       <h2>Hit the road</h2><div class="grid">${trips}</div>`;
   }
 

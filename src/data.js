@@ -25,6 +25,19 @@ const CITIES = [
     fit: { Rock: 1.2, Punk: 1.2, Metal: 1.25, Blues: 0.9, Funk: 1.05 }, sky: '#4a1f3a' },
   { id: 'nyc', name: 'New York', tier: 3, fameReq: 600, travel: 420, ticket: 45,
     fit: { Rock: 1.15, Punk: 1.3, Metal: 1.0, Blues: 1.0, Funk: 1.15 }, sky: '#1f1f2a' },
+  // Europe opens up after the Hall of Fame. Flights cost the same from anywhere in the US.
+  { id: 'london', name: 'London', region: 'eu', tier: 4, fameReq: 1500, travel: 1200, ticket: 50,
+    fit: { Rock: 1.2, Punk: 1.25, Metal: 1.0, Blues: 1.1, Funk: 0.95 }, sky: '#2a2f3a' },
+  { id: 'paris', name: 'Paris', region: 'eu', tier: 4, fameReq: 1500, travel: 1200, ticket: 48,
+    fit: { Rock: 1.05, Punk: 1.0, Metal: 0.9, Blues: 1.2, Funk: 1.25 }, sky: '#3a2a3f' },
+  { id: 'berlin', name: 'Berlin', region: 'eu', tier: 4, fameReq: 1500, travel: 1200, ticket: 42,
+    fit: { Rock: 1.05, Punk: 1.2, Metal: 1.25, Blues: 0.9, Funk: 1.0 }, sky: '#22262f' },
+  { id: 'amsterdam', name: 'Amsterdam', region: 'eu', tier: 4, fameReq: 1500, travel: 1200, ticket: 45,
+    fit: { Rock: 1.1, Punk: 1.05, Metal: 1.0, Blues: 1.1, Funk: 1.15 }, sky: '#1f2f3f' },
+  { id: 'stockholm', name: 'Stockholm', region: 'eu', tier: 4, fameReq: 1500, travel: 1200, ticket: 46,
+    fit: { Rock: 1.1, Punk: 1.0, Metal: 1.35, Blues: 0.9, Funk: 0.9 }, sky: '#1f2a3a' },
+  { id: 'madrid', name: 'Madrid', region: 'eu', tier: 4, fameReq: 1500, travel: 1200, ticket: 40,
+    fit: { Rock: 1.15, Punk: 1.05, Metal: 1.05, Blues: 1.0, Funk: 1.1 }, sky: '#4a2f1f' },
 ];
 
 // Venue sizes by tier; each city gets a named set
@@ -47,6 +60,12 @@ const VENUE_NAMES = {
   atlanta: ['Little Five Basement', 'The Peachtree Room', 'Ponce Theater', 'Downtown Arena', 'Southern Dome'],
   chicago: ['Wicker Park Basement', 'The Lake Effect', 'Uptown Theater House', 'Lakeshore Arena', 'Windy Field'],
   la: ['Sunset Strip Closet', 'The Palm Room', 'Hollywood Hall', 'Pacific Arena', 'Canyon Bowl'],
+  london: ['Camden Cellar', 'The Lock Tavern Room', 'Southbank Hall', 'Thames Arena', 'Wembley Fields'],
+  paris: ['Cave Pigalle', 'Le Petit Néon', 'Théâtre du Canal', 'Arena Seine', 'Stade de la Lune'],
+  berlin: ['Kreuzberg Keller', 'Club Spree', 'Tempelhof Halle', 'Berlin Ostarena', 'Olympiafeld'],
+  amsterdam: ['De Kelder', 'Paradijs Club', 'Canal Theater', 'Amstel Arena', 'Polder Stadium'],
+  stockholm: ['Södermalm Källare', 'Klubb Norr', 'Skeppsholm Teater', 'Nordic Arena', 'Friends Fields'],
+  madrid: ['Sótano Malasaña', 'Sala Luna', 'Teatro Gran Vía', 'Arena Castellana', 'Estadio del Sol'],
   nyc: ['Bowery Basement', 'The Subway Car', 'Broadway Music Hall', 'Five Boroughs Arena', 'Meadowlands Field'],
 };
 
@@ -184,3 +203,30 @@ const LABELS = [
     desc: 'A national label with radio connections and a very long contract.' },
 ];
 Object.assign(DATA, { ENGINEER_TIP, SHIRT, shirtPrice, LABELS });
+
+// ---- v1.5: ages, years and retirement
+const DAYS_PER_YEAR = 28;          // one game year = 4 weeks
+const START_AGE = 22;
+const CAREER_YEARS = 40;            // the band retires after this many years...
+const RETIRE_AGE = 65;              // ...or when you reach this age
+const LEGEND_SHOWS_PER_YEAR = 4;    // farewell/reunion shows allowed each year after retiring
+Object.assign(DATA, { DAYS_PER_YEAR, START_AGE, CAREER_YEARS, RETIRE_AGE, LEGEND_SHOWS_PER_YEAR });
+
+// ---- v1.6: headline tours, openers, festivals, Europe and world charts
+// fameReq = recommended fame. You can book at half that, but expect empty seats and a loss.
+const HEADLINE_TYPES = [
+  { id: 'bars', name: 'Bars', venue: 'Bar', cap: 80, minFame: 60, ticketMult: 1, prod: 40, gas: 40, fameMult: 0.6, size: 'Dive bar', van: true },
+  { id: 'clubs', name: 'Clubs', venue: 'Club', cap: 350, minFame: 120, ticketMult: 1.3, prod: 250, gas: 50, fameMult: 0.8, size: 'Club', van: true },
+  { id: 'theaters', name: 'Theaters', venue: 'Theater', cap: 1800, minFame: 300, ticketMult: 2, prod: 4000, gas: 120, fameMult: 0.9, size: 'Theater' },
+  { id: 'outdoor', name: 'Outdoor amphitheaters', venue: 'Amphitheater', cap: 9000, minFame: 700, ticketMult: 3, prod: 40000, gas: 250, fameMult: 1, size: 'Stadium' },
+  { id: 'arenas', name: 'Arenas', venue: 'Arena', cap: 16000, minFame: 1100, ticketMult: 4, prod: 90000, gas: 400, fameMult: 1, size: 'Arena' },
+  { id: 'stadiums', name: 'Stadiums', venue: 'Stadium', cap: 55000, minFame: 1800, ticketMult: 5, prod: 350000, gas: 800, fameMult: 1.1, size: 'Stadium' },
+  { id: 'festival', name: 'Touring festival', venue: 'Festival', cap: 40000, minFame: 800, ticketMult: 0, prod: 0, gas: 300, fameMult: 1.2, size: 'Stadium', festival: true },
+];
+const TOUR_LENGTHS = [3, 5, 8, 12];
+const FESTIVAL_NAMES = ['Swamp Stomp Tour', 'Big Sky Noise Caravan', 'Hurricane Season Fest', 'Coast to Coast Riot', 'Lowlands Roadshow', 'Midsummer Thunder Tour'];
+const EUROPE_FLIGHT = 1200;
+Object.assign(DATA, { HEADLINE_TYPES, TOUR_LENGTHS, FESTIVAL_NAMES, EUROPE_FLIGHT });
+const EURO_A = ['Fjordlys', 'Les Fantômes', 'Velvet Tram', 'Kaiserhof', 'Blue Canal', 'Midnattsljus', 'Los Perros del Sur', 'Rauschen', 'Café Riot', 'Grey Harbour', 'Neon Kathedrale', 'La Brume'];
+const EURO_B = ['Collective', 'Orchestra', 'Brigade', 'Society', 'Express', 'Kids', 'Engine', 'Club', 'Machine', 'Choir'];
+Object.assign(DATA, { EURO_A, EURO_B });

@@ -7,7 +7,7 @@ const act = (s, id, arg) => E.doAction(s, id, arg).state;
 
 test('new games have US and New Orleans rival bands', () => {
   const s = fresh();
-  assert.equal(s.rivals.length, 27);
+  assert.equal(s.rivals.filter(r => r.region !== 'eu').length, 27); assert.equal(s.rivals.filter(r => r.region === 'eu').length, 12);
   assert.ok(s.rivals.filter(r => r.home === 'nola').length >= 7);
   assert.ok(Math.max(...s.rivals.map(r => r.fame)) > 1500);
 });
@@ -34,7 +34,7 @@ test('ranks reflect your fame and movement is tracked', () => {
   let s = fresh(); s.fame = 0;
   s.slot = 2; s = act(s, 'gig', 'nola-0'); s.hunger = 10; s = act(s, 'sleep');
   const r1 = s.paper.usRank;
-  s.fame = 5000; s.slot = 2; s = act(s, 'gig', 'nola-0'); s.hunger = 10; s = act(s, 'sleep');
+  s.fame = 100000; s.slot = 2; s = act(s, "gig", "nola-0"); s.hunger = 10; s = act(s, "sleep");
   assert.equal(s.paper.usRank, 1); assert.ok(s.paper.usMove > 0); assert.ok(r1 > 1);
   assert.ok(s.paper.us[0].you);
 });
@@ -54,7 +54,7 @@ test('tour review mentions the headliner', () => {
 
 test('old saves without rivals get them on the next morning', () => {
   let s = fresh(); s.rivals = []; const l = E.loadGame(JSON.stringify(s)); l.hunger = 10;
-  const t = act(l, 'sleep'); assert.equal(t.rivals.length, 27);
+  const t = act(l, 'sleep'); assert.equal(t.rivals.length, 39);
 });
 
 test('review lists specific strengths and weaknesses', () => {

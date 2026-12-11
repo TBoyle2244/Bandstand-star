@@ -5,6 +5,10 @@
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'Careers that last a lifetime: years and ages, rest breaks for older players, retirement at 65 or after 40 years, and legend shows after that.',
+    'Fame fades if you stop putting out new music, and the band revolts over bad reviews, money losses and falling chart spots.',
+    'Book your own headline tours: bars, clubs, theaters, outdoor amphitheaters, arenas, stadiums or a touring festival, with a hired opening band.',
+    'After the Hall of Fame: tour Europe, and chase #1 in America, then Europe, then the world.',
     'Show money: the sound engineer gets a 10% tip (up to $250), T-shirt sales at shows, and record label deals with weekly sales and records sold at shows.',
     'The Daily Riff now looks like a real newspaper, with a masthead, a press photo of your band, a Riff Rating, charts and classified ads.',
     'Bandmates now have their own technique, gear and cohesion scores and a specialty genre. You can buy them better gear.',
@@ -17,9 +21,21 @@
 
   const SECTIONS = [
     { title: 'The goal', body: [
-      'You arrive in New Orleans broke, with a pawnshop instrument and $400. Build a band, write songs, play gigs and climb to the Hall of Fame at 1,500 fame.',
+      'You arrive in New Orleans at 22, broke, with a pawnshop instrument and $400. Build a band, write songs, play gigs and climb to the Hall of Fame at 1,500 fame.',
+      'After the Hall of Fame the goals keep going: become #1 in America, then #1 in Europe, then #1 in the world. Your progress shows in the Career goals card on the Today tab.',
       'Pay rent every 7 days. Miss rent once and you get an eviction warning. Miss it twice in a row and the game is over.',
       'The game saves itself on your phone after every tap. Today → New career wipes the save and starts over.',
+    ] },
+    { title: 'Years, ages and retirement', body: [
+      'One game year is 4 weeks (28 days). You start at 22, and every bandmate has their own age.',
+      'After 45, whoever is oldest in the band needs days off the road after each tour (more the older they are) before the next one can start.',
+      'In your late 50s and 60s your daily energy goes down a little.',
+      'Bandmates retire around 62–68. They leave the band at the start of a new year.',
+      'The band retires after 40 years, or when you turn 65, whichever comes first. After that, regular gigs, tours and day jobs end, but you can play up to 4 huge legend shows a year in any city. Tap Career summary to see your whole career.',
+    ] },
+    { title: 'Staying popular', body: [
+      'Nobody stays on top forever. Once you have 50+ fame, going more than 3 weeks without writing a new song makes fame slip every rent day. At 300+ fame, going more than 8 weeks (2 years) without a new album does too.',
+      'Rival bands rise and fall, the biggest ones slowly fade, and new young bands break into the charts every year.',
     ] },
     { title: 'Days, time and energy', body: [
       'Every day has three parts: Morning, Afternoon and Night. Most actions use up one part of the day.',
@@ -78,10 +94,23 @@
       'Recruit musicians on the Band tab. You can have up to 3 bandmates. Some only join once you have enough fame, and nobody joins if you stink. New faces show up every week and in every city.',
       'Every bandmate has four things that shape your shows. Technique: how well they play. Gear (1–5): their instrument rig; buy them upgrades on the Band tab, and it cheers them up. Cohesion (0–10): how well they gel with you; it grows each time you rehearse or gig together, faster for players in their own genre. Specialty genre: members play best in their own genre. In a far-off genre their technique counts for less, and they slowly get unhappy.',
       'Recruits show all of this before you invite them, with a colored tag for how well their genre fits your band.',
+      'You are the band leader, but the band can revolt. Bad decisions hurt their mood: bad reviews (3/10 or lower), shows where their cut is tiny, losing money on a tour, missed rent, falling down the charts and fans losing interest. Great reviews and good tours lift it.',
       'Every bandmate has a mood. Good gigs, rehearsing together, finishing tours and paying them when they ask for a bonus make them happier. Bad gigs, more than 5 days without a gig, missed rent, refusing a bonus and firing someone make them unhappier.',
       'Each rent day, unhappy members may leave for other bands. Very skilled members may also leave if your band is too small-time for them.',
       'If you have 2 or more bandmates and the average mood gets very low, they vote you out. You keep your songs but lose the band, 10% of your fame and all band rehearsal progress.',
       'Other bands looking for your instrument post 2 offers a week. Joining one swaps you to their members and their genre and gives you fame from their fans. You keep your songs but have to rehearse them with the new band.',
+    ] },
+    { title: 'Your own headline tours', body: [
+      'At about 30 fame, the City tab lets you book your own tour. Pick the venues: bars, clubs, theaters, outdoor amphitheaters, arenas, stadiums, or a touring festival. Then pick 3, 5, 8 or 12 shows and, if you want, a smaller band to open.',
+      'Each venue type says the fame it works best at. You can book at half that, but big rooms you can\'t fill lose money: production costs are fixed and you cover any loss. The planner shows the expected crowd, ticket money, costs and roughly what you\'ll make per show.',
+      'An opening band costs a fee every show but brings a bigger crowd. Bigger openers, and openers in a genre close to yours, help more. New opener choices show up each week.',
+      'Touring festivals pay a flat fee per show with no production costs and give big fame.',
+      'Bars and clubs need the van. You pay travel and the first show\'s production up front. Just like support tours: no day job, one show a night, miss two and the tour is cancelled.',
+    ] },
+    { title: 'Europe and the world', body: [
+      'After the Hall of Fame, Europe opens: London, Paris, Berlin, Amsterdam, Stockholm and Madrid. Flights cost $1,200 each way; travel inside Europe is $150.',
+      'You have separate fame for Europe. Shows there build European fame (plus a little at home), shows at home add a little in Europe, and albums and billboards count in both.',
+      'Plan a European tour by switching the tour planner to Europe. The Daily Riff adds Europe and world charts once you\'re in the Hall of Fame. World rank combines both.',
     ] },
     { title: 'Opening-act tours', body: [
       'Headliners start offering tours at about 30 fame (City tab). You can join the first ones at 40 fame. Bigger tours unlock at 200 and 600 fame.',
