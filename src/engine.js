@@ -112,10 +112,10 @@
       : [`We have seen better sound checks than ${whos} entire set at ${L.venue}.`, `${who} played. That is the nicest thing we can say.`];
     const heads = n >= 9 ? 'BRINGS THE HOUSE DOWN' : n >= 7 ? 'WIN OVER THE CROWD' : n >= 5 ? 'PUT IN A DECENT SHIFT' : n >= 3 ? 'STUMBLE THROUGH' : 'BOMB';
     const extra = L.opener ? ` Opening for ${L.opener}, ${L.match >= 1 ? 'they fit right in.' : L.match >= 0.8 ? 'they won over a crowd that came for someone else.' : `they were a strange fit for a ${L.headGenre} crowd.`}`
-      : ` Standout: "${L.best}".`;
+      : '';
     s.paper = {
       day: s.day, headline: `${who.toUpperCase()} ${heads} AT ${L.venue.toUpperCase()}`,
-      review: pick(s, lines) + extra, score10: n, city: L.city, crowd: L.crowd, cap: L.cap,
+      review: pick(s, lines) + extra, good: L.good || [], bad: L.bad || [], score10: n, city: L.city, crowd: L.crowd, cap: L.cap,
       us: c.us.slice(0, 10).map((x, i) => ({ ...x, rank: i + 1 })), nola: c.nola.slice(0, 5).map((x, i) => ({ ...x, rank: i + 1 })),
       usRank: c.usRank, nolaRank: c.nolaRank, usMove: prev.us - c.usRank, nolaMove: prev.nola - c.nolaRank, usTotal: c.us.length, nolaTotal: c.nola.length,
     };
@@ -318,9 +318,44 @@
     const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
     const buff = s.buff && s.buff.until >= s.day ? s.buff.bonus : 0;
+    s.lastPerf = critique(s, set, { tech, fit, buff, hasBand });
     s.lastPracticeDay = s.day; s.lastGigDay = s.day; if (buff) s.buff = null;
     for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
     return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
+  }
+  // What a critic would notice: strengths and weaknesses, strongest first
+  function critique(s, set, k) {
+    const good = [], bad = [];
+    const add = (arr, w, t) => arr.push({ w, t });
+    const byQ = [...set].sort((a, b) => b.quality - a.quality);
+    const top = byQ[0], low = byQ[byQ.length - 1];
+    if (top.quality >= 3.5) add(good, top.quality, `"${top.title}" was the song of the night.`);
+    const weak = set.length > 1 && low.quality <= 2;
+    const unrehearsed = set.filter(x => x.player < 3);
+    const raw = unrehearsed.find(x => !weak || x !== low);
+    if (weak && unrehearsed.includes(low)) add(bad, 6 - low.quality, `"${low.title}" is a weak song, and they barely knew it.`);
+    else if (weak) add(bad, 5 - low.quality, `"${low.title}" is a weak song and the room knew it.`);
+    if (raw && raw !== low) add(bad, 3.5, `They barely knew "${raw.title}"; it needed more rehearsal.`);
+    else if (raw && !weak) add(bad, 3.5, `They barely knew "${raw.title}"; it needed more rehearsal.`);
+    const know = set.reduce((a, x) => a + x.player, 0) / set.length;
+    if (know >= 7) add(good, know - 3, 'They knew every song cold.');
+    if (k.tech >= 6) add(good, k.tech - 2, 'Sharp technique: the playing was clean and confident.');
+    else if (k.tech <= 3.5) add(bad, 7 - k.tech, "Sloppy playing. The technique just isn't there yet.");
+    if (k.hasBand) {
+      const coh = set.reduce((a, x) => a + x.band, 0) / set.length;
+      if (coh >= 6) add(good, coh - 2, 'Great cohesion: the band was locked in together.');
+      else if (coh <= 3) add(bad, 6 - coh, 'No cohesion. The band never gelled; they need more rehearsals together.');
+    } else add(bad, 2.5, "A solo act can only do so much. This sound needs a full band.");
+    if (set.length < 3) add(bad, 3, `A ${set.length}-song set felt thin.`);
+    if (s.gear.instrument + s.gear.amp >= 7) add(good, 3, 'The gear sounded huge.');
+    else if (s.gear.instrument + s.gear.amp <= 2) add(bad, 2, 'That cheap gear sounded thin and buzzy.');
+    if (k.fit >= 1.15) add(good, 3 + k.fit, `The crowd here loves ${s.genre}.`);
+    else if (k.fit <= 0.9) add(bad, 3 + (1 - k.fit) * 5, `This crowd wasn't in the mood for ${s.genre}.`);
+    if (s.hunger <= 2) add(bad, 4, 'They looked half-starved up there.');
+    if (s.hygiene <= 1) add(bad, 3, 'You could smell the stage from the bar.');
+    if (k.buff) add(good, 2.5, 'They came out fired up.');
+    const top2 = arr => arr.sort((a, b) => b.w - a.w).slice(0, 2).map(x => x.t);
+    return { good: top2(good), bad: top2(bad) };
   }
   const verdictFor = score => score > 1 ? 'They went wild.' : score > 0.7 ? 'Solid show.' : score > 0.45 ? 'Polite applause.' : 'Rough night. The bartender turned the TV back on.';
   function hallCheck(s, log) { if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); } }
@@ -341,7 +376,7 @@
     const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
     s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     moodShift(s, score > 0.7 ? 0.5 : score < 0.45 ? -0.5 : 0.1);
-    s.lastShow = { day: s.day, venue: v.name, city: c.name, crowd, cap: v.cap, score10: showScore10(score, crowd / v.cap), best: setlist(s)[0].title };
+    s.lastShow = { day: s.day, venue: v.name, city: c.name, crowd, cap: v.cap, score10: showScore10(score, crowd / v.cap), best: setlist(s)[0].title, good: s.lastPerf.good, bad: s.lastPerf.bad };
     log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} Your cut: $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}. +${fameGain} fame.`);
     hallCheck(s, log);
     return { crowd, score: r1(score * 100) / 100, pay, fameGain, venue: { name: v.name, size: v.size, cap: v.cap } };
@@ -362,7 +397,7 @@
     s.stats.inspiration = r1(clamp(s.stats.inspiration + insp, 0, 10));
     T.playedDay = s.day; T.shows += 1; T.earned += pay;
     moodShift(s, score > 0.7 ? 0.4 : score < 0.45 ? -0.3 : 0.1);
-    s.lastShow = { day: s.day, venue: `${city(s).name} ${T.venue}`, city: city(s).name, crowd, cap: T.cap, score10: showScore10(score, 0.5 + score * 0.3), best: setlist(s)[0].title, opener: T.headliner, match, headGenre: T.genre };
+    s.lastShow = { day: s.day, venue: `${city(s).name} ${T.venue}`, city: city(s).name, crowd, cap: T.cap, score10: showScore10(score, 0.5 + score * 0.3), best: setlist(s)[0].title, opener: T.headliner, match, headGenre: T.genre, good: s.lastPerf.good, bad: s.lastPerf.bad };
     const fitNote = match >= 1 ? '' : match >= 0.8 ? ` Their ${T.genre} fans warmed up to you.` : ` A ${T.genre} crowd wasn't sure what to make of you.`;
     log.push(`Opened for ${T.headliner} in ${city(s).name}: ${crowd.toLocaleString()} people. ${verdictFor(score)}${fitNote} Your cut: $${pay}. +${fameGain} fame. Watching them play: +${insp} inspiration.`);
     hallCheck(s, log);

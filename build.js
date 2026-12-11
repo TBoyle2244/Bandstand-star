@@ -1,6 +1,6 @@
 const fs = require('fs');
 const html = fs.readFileSync('src/index.html', 'utf8');
-const js = ['data.js', 'engine.js', 'audio.js', 'ui.js'].map(f => fs.readFileSync('src/' + f, 'utf8')).join('\n;\n');
+const js = ['data.js', 'engine.js', 'help.js', 'audio.js', 'ui.js'].map(f => fs.readFileSync('src/' + f, 'utf8')).join('\n;\n');
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html.replace('<!--SCRIPTS-->', () => '<script>\n' + js + '\n</script>'));
 fs.copyFileSync('dist/index.html', 'index.html');

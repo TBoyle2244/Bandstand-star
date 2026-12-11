@@ -1,0 +1,104 @@
+// Bandstand Star — in-game help guide.
+// KEEP THIS UP TO DATE: every change to gameplay must update the matching section here
+// and add a line to WHATS_NEW (see CLAUDE.md).
+(function (root) {
+  const UPDATED = 'December 10, 2026';
+
+  const WHATS_NEW = [
+    'The Daily Riff reviews now spell out what was good and what was bad about your show.',
+    'This help guide.',
+    'The Daily Riff: show reviews and national and New Orleans charts every morning after you play.',
+    'Band moods, members leaving for other bands, getting voted out, and joining other bands.',
+    'Opening-act tours with real headliners from the charts.',
+  ];
+
+  const SECTIONS = [
+    { title: 'The goal', body: [
+      'You arrive in New Orleans broke, with a pawnshop instrument and $400. Build a band, write songs, play gigs and climb to the Hall of Fame at 1,500 fame.',
+      'Pay rent every 7 days. Miss rent once and you get an eviction warning. Miss it twice in a row and the game is over.',
+      'The game saves itself on your phone after every tap. Today → New career wipes the save and starts over.',
+    ] },
+    { title: 'Days, time and energy', body: [
+      'Every day has three parts: Morning, Afternoon and Night. Most actions use up one part of the day.',
+      'Energy (0–10) refills when you sleep. Costs: work 3, write 3, play a gig 4, opening set on tour 3, rehearse 2, practice 2, see a show 1, travel 1, listen to records 0.',
+      'After Night you can only sleep. Sleep any time to skip to the next morning.',
+      'Shopping, showering and recruiting are free: they don\'t use any time.',
+    ] },
+    { title: 'Hunger, hygiene and getting sick', body: [
+      'Hunger and hygiene each drop by 1 with every action, and hunger drops by 2 overnight.',
+      'Eat from the Shop → Corner store: red beans (+4), a po-boy (+7), a week of groceries (+10). Chicory coffee gives +2 energy.',
+      'Shower on the Today tab. It\'s free at home and $25 at a motel anywhere else. Nicer apartments let you wake up clean.',
+      'Hunger at 0: gigs go badly and shifts pay half. Go to bed hungry and you get a warning. Do it two nights in a row and you get sick: you lose a whole day in bed and wake up weak.',
+      'Hygiene at 0: smaller crowds, and nobody will join your band.',
+    ] },
+    { title: 'Your stats', body: [
+      'Creativity: makes better songs. It grows a little each time you write.',
+      'Inspiration: also makes better songs, but writing uses some up. Refill it by seeing shows, listening to records, nicer apartments, some events, and on tour watching the headliner.',
+      'Technique: makes every show better. Raise it with Practice. It grows fast when you\'re green and slowly near the top. If you go 3 days without practicing, rehearsing or gigging, it gets rusty and drops 0.1 a night.',
+      'Luck: nudges gig results and scratch-off odds.',
+    ] },
+    { title: 'Day jobs', body: [
+      'Work a shift pays rent while you build up. It pays $45 in the morning or afternoon and $60 at night. You only get one shift a day, and none while you\'re on tour.',
+      'Quick shift: normal pay, no game.',
+      'Bar Rush (10 seconds): tap the glasses before they hit the floor. Spills cost you.',
+      'Record Store Sort (12 seconds): tap the genre bin that matches the label. Ignore the record\'s color; it\'s there to trick you. Wrong bins count double against you.',
+      'Barista (25 seconds): a customer orders a drink and the recipe shows in numbered steps. Tap the ingredients in that order. A wrong one dumps the cup. If the patience bar runs out, they walk. About 8 drinks gets top pay.',
+      'Minigames pay from half to 1.4× a normal shift, depending on how you do.',
+    ] },
+    { title: 'Songs and rehearsal', body: [
+      'Write a song (Today tab): quality is 0.5–5 stars, from your creativity, inspiration and a bit of luck.',
+      'Every song has two practice levels. "You" is how well you know it; rehearsing and practicing raise it. "Band" is how tight the band is on it; only rehearsing with bandmates raises it.',
+      'Your 5 best songs are your setlist. Songs with low stars or low practice drag the show down, and The Daily Riff will call them out by name.',
+      'Albums (Songs tab): need 5 songs you haven\'t recorded yet and take a whole day, starting in the morning. You get fame right away plus royalties every morning that slowly fade. Each album costs more than the last.',
+    ] },
+    { title: 'Gigs', body: [
+      'Gigs are at Night. Go to the City tab and pick a venue. The bigger the room, the more fame it needs: dive bar 0, club 30, theater 250, arena 800, stadium 1,300.',
+      'A great show comes from: good songs, knowing them well, band cohesion, technique, good gear, a full band, a crowd that likes your genre, being fed and clean, and being fired up from seeing a show.',
+      'Each city likes some genres more than others; the City tab tells you. Gig pay is split evenly with your bandmates.',
+      'Gigs are animated. Tap Skip to jump to the result.',
+      'Storms cancel every gig that night. Festival weekends bring 1.5× crowds for 3 nights.',
+    ] },
+    { title: 'The Daily Riff (newspaper)', body: [
+      'The morning after any show, The Daily Riff runs a review that scores your show out of 10. It names what worked and what didn\'t: specific songs, technique, band cohesion, gear, crowd fit, even if you looked starving.',
+      'It also prints the 10 biggest bands in America and the New Orleans top 5, with your spot and how far you moved.',
+      'Rival bands rise and fall every day. Bands you leave stay on the charts.',
+      'Re-read today\'s paper from the button at the top of the Today tab.',
+    ] },
+    { title: 'Your band', body: [
+      'Recruit musicians on the Band tab. You can have up to 3 bandmates. Some only join once you have enough fame, and nobody joins if you stink. New faces show up every week and in every city.',
+      'Every bandmate has a mood. Good gigs, rehearsing together, finishing tours and paying them when they ask for a bonus make them happier. Bad gigs, more than 5 days without a gig, missed rent, refusing a bonus and firing someone make them unhappier.',
+      'Each rent day, unhappy members may leave for other bands. Very skilled members may also leave if your band is too small-time for them.',
+      'If you have 2 or more bandmates and the average mood gets very low, they vote you out. You keep your songs but lose the band, 10% of your fame and all band rehearsal progress.',
+      'Other bands looking for your instrument post 2 offers a week. Joining one swaps you to their members and their genre and gives you fame from their fans. You keep your songs but have to rehearse them with the new band.',
+    ] },
+    { title: 'Opening-act tours', body: [
+      'Headliners start offering tours at about 30 fame (City tab). You can join the first ones at 40 fame. Bigger tours unlock at 200 and 600 fame.',
+      'Each offer shows the headliner\'s genre, the cities, your pay per show, your gas share per day, how their crowd will take your genre, and roughly what you\'ll clear after gas and rent.',
+      'You need a van (Shop), enough cash for the first tank of gas, and you leave in the morning.',
+      'On tour: tap Play opening set every night. Each morning you drive to the next city and pay your gas share. You can\'t work, play your own gigs, travel, see shows, record, move or switch bands. Rent back home is still due.',
+      'Miss a show and you get a warning; miss two and you\'re kicked off. If you can\'t pay gas, you\'re stranded. Leaving early costs fame. Finishing a tour gives bonus fame.',
+    ] },
+    { title: 'Shop', body: [
+      'Corner store: food, coffee and scratch-offs. A scratch-off is a gamble that usually loses money.',
+      'Music shop and amps: four upgrades each. Better gear makes every show better.',
+      'Tour van ($2,500): halves travel costs, stops gear theft, and you need it for tours.',
+      'Billboards: buy fame directly. Each one costs 40% more than the last.',
+      'Places to live: the Mid-City back room ($300/week), the Marigny shotgun ($700/week: wake up clean, +0.3 inspiration a day, better rehearsals) and the Garden District walk-up ($1,800/week: even better). You pay a move-in cost.',
+    ] },
+    { title: 'Cities and travel', body: [
+      'New cities unlock at 50 fame (Baton Rouge, Lafayette, Houston, Memphis), 200 (Austin, Nashville, Atlanta) and 600 (Chicago, Los Angeles, New York).',
+      'Travel uses a part of the day plus gas money. Bigger cities have bigger ticket prices. Rent back home is still due while you\'re away.',
+    ] },
+    { title: 'Random events', body: [
+      'About one morning in three, something happens: a storm, a festival, theft from your car, a hungover bandmate, radio play, a busker jam, finding $20, bad oysters, a dead water heater, a heat wave.',
+      'Some events make you choose: a bandmate wants a bonus, or you\'re invited to an open mic.',
+    ] },
+    { title: 'Sound', body: [
+      'Each genre has its own chiptune music. Turn music and sound effects on or off at the bottom of the Today tab.',
+      'On iPhone, sound starts after your first tap.',
+    ] },
+  ];
+
+  const HELP = { UPDATED, WHATS_NEW, SECTIONS };
+  if (typeof module !== 'undefined') module.exports = HELP; else root.BS_HELP = HELP;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -56,3 +56,15 @@ test('old saves without rivals get them on the next morning', () => {
   let s = fresh(); s.rivals = []; const l = E.loadGame(JSON.stringify(s)); l.hunger = 10;
   const t = act(l, 'sleep'); assert.equal(t.rivals.length, 27);
 });
+
+test('review lists specific strengths and weaknesses', () => {
+  let s = fresh(); s.slot = 2; s.stats.technique = 2; s.songs[0].quality = 1; s.songs[1].quality = 4.5; s.songs.forEach(x => x.player = 1);
+  s = act(s, 'gig', 'nola-0'); s.hunger = 10; s = act(s, 'sleep');
+  const P = s.paper, txt = P.bad.join(' ') + P.good.join(' ');
+  assert.ok(P.bad.length >= 1 && P.bad.length <= 2); assert.ok(P.good.length <= 2);
+  assert.match(txt, /technique|rehearsal|solo|weak/i);
+  let t = fresh(); t.slot = 2; t.stats.technique = 9;
+  t.band.push(E.makeRecruit(t, 'Drums', 0)); t.songs.forEach(x => { x.quality = 4.5; x.player = 9; x.band = 9; });
+  t = act(t, 'gig', 'nola-0'); t.hunger = 10; t = act(t, 'sleep');
+  assert.match(t.paper.good.join(' '), /cohesion|technique|cold|song of the night/i);
+});

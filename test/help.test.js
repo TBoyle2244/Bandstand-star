@@ -1,0 +1,17 @@
+// Guards that the in-game guide covers every feature. When you add a feature, add its key words here AND to src/help.js.
+const test = require('node:test');
+const assert = require('node:assert');
+const H = require('../src/help.js');
+const text = (H.WHATS_NEW.join(' ') + ' ' + H.SECTIONS.map(s => s.title + ' ' + s.body.join(' ')).join(' ')).toLowerCase();
+const FEATURES = ['rent', 'eviction', 'energy', 'hunger', 'hygiene', 'shower', 'sick', 'creativity', 'inspiration', 'technique', 'rusty', 'luck',
+  'bar rush', 'record store sort', 'barista', 'one shift a day', 'write a song', 'rehears', 'setlist', 'album', 'royalt', 'dive bar', 'stadium',
+  'genre', 'storm', 'festival', 'daily riff', 'out of 10', 'what worked', 'charts', 'recruit', 'mood', 'voted out', 'joining', 'tour', 'gas',
+  'headliner', 'van', 'billboard', 'scratch-off', 'garden district', 'marigny', 'travel', 'baton rouge', 'new york', 'open mic', 'bonus',
+  'listen to records', 'see a show', 'fired up', 'practice', 'music', 'skip', 'hall of fame'];
+test('help guide mentions every feature', () => {
+  const missing = FEATURES.filter(f => !text.includes(f));
+  assert.deepEqual(missing, []);
+});
+test('help guide has a date and a what\'s-new list', () => {
+  assert.ok(H.UPDATED.length > 5); assert.ok(H.WHATS_NEW.length >= 1);
+});

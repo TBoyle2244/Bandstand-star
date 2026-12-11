@@ -229,6 +229,7 @@
       act(a, arg);
     });
     app.querySelectorAll('[data-join]').forEach(b => b.onclick = () => confirmJoin(b.dataset.join));
+    const hb = $('helpBtn'); if (hb) hb.onclick = helpModal;
     const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
     const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
     if (S.event) eventModal();
@@ -273,7 +274,7 @@
     <h2>Game</h2><div class="grid">
       <button id="tMusic">Music: ${A.musicOn ? 'On' : 'Off'}<small>Chiptune for your genre</small></button>
       <button id="tSfx">Sound effects: ${A.sfxOn ? 'On' : 'Off'}<small>Taps, cash, crowds</small></button></div>
-    <div class="list" style="margin-top:8px">${btn('new', 'New career', 'Erases this save')}</div>`;
+    <div class="list" style="margin-top:8px"><button id="helpBtn" class="gold">How to play<small>Guide to every part of the game</small></button>${btn('new', 'New career', 'Erases this save')}</div>`;
   }
   const gearName = slot => D.GEAR.find(g => g.slot === slot && g.tier === S.gear[slot]).name;
   function statLines(st) {
@@ -319,6 +320,22 @@
     <p class="log">New faces show up each week and in each new city.</p>`;
   }
 
+  // ---------- help guide ----------
+  function helpModal() {
+    const H = window.BS_HELP;
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card" style="max-height:88vh;overflow:auto;padding:12px">
+      <div class="row"><h3 style="margin:0">How to play</h3><button id="hClose" style="min-height:40px;padding:4px 12px">Close</button></div>
+      <p class="muted" style="margin:4px 0 10px">Guide updated ${esc(H.UPDATED)}</p>
+      <details open style="margin-bottom:8px"><summary style="cursor:pointer;color:var(--lamp);font-weight:700;min-height:32px">What's new</summary>
+        <ul style="margin:6px 0;padding-left:18px;font-size:14px">${H.WHATS_NEW.map(t => `<li style="margin-bottom:4px">${esc(t)}</li>`).join('')}</ul></details>
+      ${H.SECTIONS.map(sec => `<details style="border-top:2px solid var(--edge);padding:6px 0"><summary style="cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center">${esc(sec.title)}</summary>
+        ${sec.body.map(t => `<p style="margin:6px 0;font-size:14px;line-height:1.45">${esc(t)}</p>`).join('')}</details>`).join('')}
+      </div>`;
+    document.body.appendChild(m);
+    m.querySelector('#hClose').onclick = () => m.remove();
+  }
+
   // ---------- The Daily Riff ----------
   function paperModal() {
     if (document.querySelector('.modal.paper')) return;
@@ -342,6 +359,8 @@
         <p style="margin:0;font-size:15px;line-height:1.45;flex:1">${esc(P.review)} <span style="color:#6b6152">Crowd: ${P.crowd.toLocaleString()} in ${esc(P.city)}.</span></p>
         <div style="flex:0 0 72px;text-align:center;border:2px solid #1a1612;padding:6px 2px">
           <div style="font-size:30px;font-weight:900;line-height:1">${P.score10}</div><div style="font-size:11px">out of 10</div></div></div>
+      ${(P.good || []).length ? `<p style="margin:10px 0 2px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#1d7a46">What worked</p><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.4">${P.good.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${(P.bad || []).length ? `<p style="margin:10px 0 2px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#b3261e">What didn't</p><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.4">${P.bad.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">Biggest bands in America</h4>
       ${table(P.us, P.usRank, P.usMove, P.usTotal, 'National chart')}
       <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">New Orleans top 5</h4>
@@ -582,10 +601,12 @@
       <label for="nm">Stage name</label><input id="nm" maxlength="18" placeholder="e.g. Tanner Lee" value="${esc(setup.name)}">
       <label>You play</label><div class="pills">${D.INSTRUMENTS.map(i => `<button data-ins="${i}" class="${setup.instrument === i ? 'sel' : ''}">${i}</button>`).join('')}</div>
       <label>Genre</label><div class="pills">${D.GENRES.map(g => `<button data-gen="${g}" class="${setup.genre === g ? 'sel' : ''}">${g}<small class="muted" style="display:block">${fits(g)}</small></button>`).join('')}</div>
-      <button class="hot" id="go" style="width:100%;text-align:center;margin-top:22px;font-size:17px">Start your career</button></div>`;
+      <button id="helpStart" style="width:100%;text-align:center;margin-top:22px">How to play</button>
+      <button class="hot" id="go" style="width:100%;text-align:center;margin-top:10px;font-size:17px">Start your career</button></div>`;
   }
   function bindStart() {
     const nm = $('nm'); nm.oninput = () => setup.name = nm.value;
+    $('helpStart').onclick = helpModal;
     document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { setup.instrument = b.dataset.ins; render(); });
     document.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => { setup.genre = b.dataset.gen; render(); });
     $('go').onclick = () => {
