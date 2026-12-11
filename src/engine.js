@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -29,6 +29,7 @@
     };
     s.stats = { creativity: 2 + Math.floor(rng(s) * 2), inspiration: 2 + Math.floor(rng(s) * 2),
       technique: 2 + Math.floor(rng(s) * 3), luck: 1 + Math.floor(rng(s) * 4) };
+    makeRivals(s);
     refreshPool(s);
     return s;
   }
@@ -65,10 +66,63 @@
       const route = []; let last = null;
       for (let d = 0; d < days; d++) { let c; do { c = pick(s, pool); } while (pool.length > 1 && c.id === last); route.push(c.id); last = c.id; }
       const genre = rng(s) < 0.4 ? s.genre : pick(s, D.GENRES);
-      s.tourOffers.push({ id: 't' + (s.nextId++), headliner: `The ${pick(s, D.HEADLINER_A)} ${pick(s, D.HEADLINER_B)}`, genre, tier: t.tier,
+      const want = [0, 300, 900, 1800][t.tier];
+      const cands = (s.rivals || []).filter(r => r.fame >= want * 0.6 && r.fame <= want * 2.5 && r.name !== s.bandName);
+      const star = cands.length ? pick(s, cands) : null;
+      s.tourOffers.push({ id: 't' + (s.nextId++), headliner: star ? star.name : `The ${pick(s, D.HEADLINER_A)} ${pick(s, D.HEADLINER_B)}`, genre: star ? star.genre : genre, tier: t.tier,
         minFame: t.minFame, days, route, venue: t.venue, cap: t.cap, pay: span(...t.pay), gas: span(...t.gas) });
     }
   }
+  // ---- rival bands and The Daily Riff
+  function makeRivals(s) {
+    s.rivals = [];
+    const used = new Set();
+    const name = () => { let n; do { n = `The ${pick(s, D.HEADLINER_A)} ${pick(s, D.HEADLINER_B)}`; } while (used.has(n)); used.add(n); return n; };
+    const others = D.CITIES.filter(c => c.id !== 'nola');
+    for (let i = 0; i < 20; i++) {
+      const fame = Math.round(150 * Math.pow(16, i / 19) * (0.9 + rng(s) * 0.2));
+      s.rivals.push({ name: name(), genre: pick(s, D.GENRES), home: rng(s) < 0.12 ? 'nola' : pick(s, others).id, fame, trend: (rng(s) - 0.35) * 0.012 });
+    }
+    for (let i = 0; i < 7; i++)
+      s.rivals.push({ name: name(), genre: pick(s, D.GENRES), home: 'nola', fame: Math.round(5 + rng(s) * rng(s) * 350), trend: (rng(s) - 0.3) * 0.02 });
+  }
+  function evolveRivals(s) {
+    for (const r of s.rivals) {
+      if (rng(s) < 0.05) r.trend = (rng(s) - 0.4) * (r.fame > 500 ? 0.012 : 0.02);
+      r.fame = Math.max(1, r.fame * (1 + r.trend + (rng(s) - 0.5) * 0.02));
+    }
+  }
+  const youName = s => s.bandName || s.name;
+  function charts(s) {
+    const all = [...s.rivals.map(r => ({ name: r.name, genre: r.genre, home: r.home, fame: Math.round(r.fame), you: false })),
+      { name: youName(s), genre: s.genre, home: 'nola', fame: Math.round(s.fame), you: true }].sort((a, b) => b.fame - a.fame);
+    const nola = all.filter(x => x.home === 'nola');
+    return { us: all, nola, usRank: all.findIndex(x => x.you) + 1, nolaRank: nola.findIndex(x => x.you) + 1 };
+  }
+  const showScore10 = (score, fill) => clamp(Math.round((1 + 9 * clamp((score - 0.15) / 0.95, 0, 1) + (fill - 0.5)) * 2) / 2, 1, 10);
+  function writePaper(s) {
+    const L = s.lastShow, c = charts(s);
+    const prev = s.lastRanks || { us: c.usRank, nola: c.nolaRank };
+    const n = L.score10, who = youName(s), whos = who.endsWith('s') ? `${who}'` : `${who}'s`;
+    const crowdWord = L.crowd < 20 ? `${L.crowd} brave souls` : `${L.crowd.toLocaleString()} fans`;
+    const lines = n >= 9 ? [`${who} didn't just play ${L.venue}. They owned it.`, `Somebody check on the ceiling at ${L.venue}; ${who} nearly took it off.`]
+      : n >= 7 ? [`A tight, sweaty set from ${who} had ${crowdWord} singing along by the end.`, `${who} are getting good. Not "almost good." Good.`]
+      : n >= 5 ? [`${who} turned in a solid if unspectacular night at ${L.venue}.`, `There were moments. "${L.best}" was one of them. The rest was fine.`]
+      : n >= 3 ? [`${who} looked under-rehearsed at ${L.venue}, and ${crowdWord} noticed.`, `Half the room was watching the game on the bar TV during ${whos} set.`]
+      : [`We have seen better sound checks than ${whos} entire set at ${L.venue}.`, `${who} played. That is the nicest thing we can say.`];
+    const heads = n >= 9 ? 'BRINGS THE HOUSE DOWN' : n >= 7 ? 'WIN OVER THE CROWD' : n >= 5 ? 'PUT IN A DECENT SHIFT' : n >= 3 ? 'STUMBLE THROUGH' : 'BOMB';
+    const extra = L.opener ? ` Opening for ${L.opener}, ${L.match >= 1 ? 'they fit right in.' : L.match >= 0.8 ? 'they won over a crowd that came for someone else.' : `they were a strange fit for a ${L.headGenre} crowd.`}`
+      : ` Standout: "${L.best}".`;
+    s.paper = {
+      day: s.day, headline: `${who.toUpperCase()} ${heads} AT ${L.venue.toUpperCase()}`,
+      review: pick(s, lines) + extra, score10: n, city: L.city, crowd: L.crowd, cap: L.cap,
+      us: c.us.slice(0, 10).map((x, i) => ({ ...x, rank: i + 1 })), nola: c.nola.slice(0, 5).map((x, i) => ({ ...x, rank: i + 1 })),
+      usRank: c.usRank, nolaRank: c.nolaRank, usMove: prev.us - c.usRank, nolaMove: prev.nola - c.nolaRank, usTotal: c.us.length, nolaTotal: c.nola.length,
+    };
+    s.lastRanks = { us: c.usRank, nola: c.nolaRank };
+    s.paperUnread = true;
+  }
+
   // ---- band chemistry
   const bandMood = s => s.band.length ? s.band.reduce((a, b) => a + (b.mood ?? 7), 0) / s.band.length : 10;
   function moodShift(s, d, who) {
@@ -103,6 +157,7 @@
     // A miserable band votes you out
     if (s.band.length >= 2 && bandMood(s) <= 2.5) {
       log.push(`💔 ${s.bandName || 'The band'} held a meeting without you. You've been voted out. You keep your songs, but you're on your own.`);
+      if (s.bandName) s.rivals.push({ name: s.bandName, genre: s.genre, home: 'nola', fame: Math.round(s.fame * 0.6), trend: 0.006 });
       s.band = []; s.bandName = null; s.kickedOut += 1;
       for (const x of s.songs) x.band = 0;
       s.fame = r1(s.fame * 0.9);
@@ -168,6 +223,9 @@
     s.hygiene = h.hygieneOnSleep && s.showerBrokenDay !== s.day - 1 ? 10 : clamp(s.hygiene - 1, 0, 10);
     if (h.insp) s.stats.inspiration = r1(clamp(s.stats.inspiration + h.insp, 0, 10));
     log.push(`Day ${s.day}. You wake up${s.hunger <= 2 ? ' starving' : ''}.`);
+    if (!s.rivals || !s.rivals.length) makeRivals(s);
+    evolveRivals(s);
+    if (s.lastShow && s.lastShow.day === s.day - 1) { writePaper(s); log.push(`📰 The Daily Riff reviewed last night's show: ${s.paper.score10}/10.`); }
     if (s.tour) tourTick(s, log);
     if (s.albums.length) {
       const roy = Math.round(royaltyTotal(s));
@@ -283,6 +341,7 @@
     const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
     s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     moodShift(s, score > 0.7 ? 0.5 : score < 0.45 ? -0.5 : 0.1);
+    s.lastShow = { day: s.day, venue: v.name, city: c.name, crowd, cap: v.cap, score10: showScore10(score, crowd / v.cap), best: setlist(s)[0].title };
     log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} Your cut: $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}. +${fameGain} fame.`);
     hallCheck(s, log);
     return { crowd, score: r1(score * 100) / 100, pay, fameGain, venue: { name: v.name, size: v.size, cap: v.cap } };
@@ -303,6 +362,7 @@
     s.stats.inspiration = r1(clamp(s.stats.inspiration + insp, 0, 10));
     T.playedDay = s.day; T.shows += 1; T.earned += pay;
     moodShift(s, score > 0.7 ? 0.4 : score < 0.45 ? -0.3 : 0.1);
+    s.lastShow = { day: s.day, venue: `${city(s).name} ${T.venue}`, city: city(s).name, crowd, cap: T.cap, score10: showScore10(score, 0.5 + score * 0.3), best: setlist(s)[0].title, opener: T.headliner, match, headGenre: T.genre };
     const fitNote = match >= 1 ? '' : match >= 0.8 ? ` Their ${T.genre} fans warmed up to you.` : ` A ${T.genre} crowd wasn't sure what to make of you.`;
     log.push(`Opened for ${T.headliner} in ${city(s).name}: ${crowd.toLocaleString()} people. ${verdictFor(score)}${fitNote} Your cut: $${pay}. +${fameGain} fame. Watching them play: +${insp} inspiration.`);
     hallCheck(s, log);
@@ -316,6 +376,7 @@
     const done = () => { s.log = [...log.map(t => `D${s.day} ${t}`), ...s.log].slice(0, 60); return { state: s, log, result }; };
     if (s.gameOver) { log.push('Game over. Start a new career.'); return { state: state, log, result }; }
 
+    if (id === 'readPaper') { s.paperUnread = false; return done(); }
     if (id === 'choose') { choose(s, arg, log); return done(); }
     if (s.event && id !== 'buy') { log.push('Decide on the event first.'); return done(); }
     if (id === 'sleep') { sleep(s, log); return done(); }
@@ -327,6 +388,7 @@
       const o = (s.bandOffers || []).find(x => x.id === arg);
       if (!o) { log.push('That band found someone else.'); return done(); }
       if (s.fame < o.minFame) { log.push(`${o.name} wants someone with ${o.minFame} fame.`); return done(); }
+      if (s.band.length && s.bandName) s.rivals.push({ name: s.bandName, genre: s.genre, home: 'nola', fame: Math.round(s.fame * 0.5), trend: 0.004 });
       if (s.band.length) log.push(`You left ${s.bandName || 'your band'}. ${s.band.map(b => b.name).join(', ')} will carry on without you.`);
       s.band = o.members.slice(0, D.MAX_BAND); s.bandName = o.name; s.genre = o.genre;
       const boost = Math.round(o.fame * 0.25); s.fame = r1(s.fame + boost);
@@ -548,6 +610,6 @@
     } catch { return null; }
   }
 
-  const API = { bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

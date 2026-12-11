@@ -13,7 +13,7 @@
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -232,6 +232,8 @@
     const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
     const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
     if (S.event) eventModal();
+    else if (S.paperUnread && S.paper) paperModal();
+    const rp = $('readPaper'); if (rp) rp.onclick = () => paperModal();
     const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
     drawStage();
   }
@@ -252,7 +254,8 @@
       ${btn('tourShow', T.playedDay === S.day ? 'Set played ✓' : 'Play opening set', night ? '3 energy' : 'Doors open at night', { cls: night && T.playedDay !== S.day ? 'hot' : '', off: off || !night || T.playedDay === S.day || e < 3 })}
       </div></div>` : '';
     const tourOff = !!T;
-    return `${tourBox}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
+    const paperBtn = S.paper && S.paper.day === S.day ? `<div class="list" style="margin-top:12px"><button id="readPaper" class="gold">📰 Read today's Daily Riff<small>Last night: ${S.paper.score10}/10 · #${S.paper.usRank} in the U.S. · #${S.paper.nolaRank} in New Orleans</small></button></div>` : '';
+    return `${tourBox}${paperBtn}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
       ${btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
@@ -314,6 +317,38 @@
       <div class="card"><div class="row"><b>${esc(r.name)}</b><span class="tag">${esc(r.instrument)}</span></div>${statLines(r.stats)}
       ${btn('recruit', r.fameReq > S.fame ? `Needs ${r.fameReq} fame` : 'Invite to band', null, { arg: r.id, off: r.fameReq > S.fame || S.band.length >= D.MAX_BAND || S.gameOver })}</div>`).join('') : '<div class="card">Nobody new this week.</div>'}</div>
     <p class="log">New faces show up each week and in each new city.</p>`;
+  }
+
+  // ---------- The Daily Riff ----------
+  function paperModal() {
+    if (document.querySelector('.modal.paper')) return;
+    const P = S.paper; if (!P) return;
+    const arrow = n => n > 0 ? `<span style="color:#1d7a46">▲${n}</span>` : n < 0 ? `<span style="color:#b3261e">▼${-n}</span>` : '<span style="color:#888">–</span>';
+    const cityName = id => (D.CITIES.find(c => c.id === id) || {}).name || '';
+    const table = (rows, rank, move, total, label) => `<table style="width:100%;border-collapse:collapse;font-size:13px">
+      ${rows.map(x => `<tr style="${x.you ? 'background:#1a1612;color:#efe8d8;font-weight:700' : 'border-bottom:1px solid #cfc6b2'}">
+        <td style="padding:3px 4px;width:26px;text-align:right">${x.rank}</td><td style="padding:3px 4px">${esc(x.name)}${x.you ? ' (you)' : ''}</td>
+        <td style="padding:3px 4px;color:${x.you ? '#efe8d8' : '#6b6152'}">${esc(x.genre)}</td><td style="padding:3px 4px;text-align:right">${x.fame.toLocaleString()}</td></tr>`).join('')}
+      ${rank > rows.length ? `<tr><td colspan="4" style="padding:2px 4px;color:#6b6152">…</td></tr><tr style="background:#1a1612;color:#efe8d8;font-weight:700"><td style="padding:3px 4px;text-align:right">${rank}</td><td style="padding:3px 4px" colspan="2">${esc(S.bandName || S.name)} (you)</td><td style="padding:3px 4px;text-align:right">${Math.round(S.fame).toLocaleString()}</td></tr>` : ''}
+      </table><p style="margin:4px 0 0;font-size:12px;color:#6b6152">${label}: you're #${rank} of ${total} ${arrow(move)}</p>`;
+    const m = document.createElement('div'); m.className = 'modal paper';
+    m.innerHTML = `<div style="max-width:460px;width:100%;max-height:88vh;overflow:auto;background:#efe8d8;color:#1a1612;border-radius:3px;padding:14px 14px 12px;
+      font-family:Georgia,'Times New Roman',serif;box-shadow:0 10px 40px #000a">
+      <div style="text-align:center;border-bottom:3px double #1a1612;padding-bottom:6px">
+        <div style="font-size:34px;font-weight:900;letter-spacing:-.02em;line-height:1">The Daily Riff</div>
+        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px">New Orleans · Day ${P.day} · Still 50¢</div></div>
+      <h3 style="font-size:21px;line-height:1.1;margin:12px 0 6px;font-weight:900;color:#1a1612">${esc(P.headline)}</h3>
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <p style="margin:0;font-size:15px;line-height:1.45;flex:1">${esc(P.review)} <span style="color:#6b6152">Crowd: ${P.crowd.toLocaleString()} in ${esc(P.city)}.</span></p>
+        <div style="flex:0 0 72px;text-align:center;border:2px solid #1a1612;padding:6px 2px">
+          <div style="font-size:30px;font-weight:900;line-height:1">${P.score10}</div><div style="font-size:11px">out of 10</div></div></div>
+      <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">Biggest bands in America</h4>
+      ${table(P.us, P.usRank, P.usMove, P.usTotal, 'National chart')}
+      <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">New Orleans top 5</h4>
+      ${table(P.nola, P.nolaRank, P.nolaMove, P.nolaTotal || P.nola.length, 'Hometown chart')}
+      <button style="width:100%;text-align:center;margin-top:14px;font-family:inherit;background:#1a1612;color:#efe8d8;border-color:#1a1612">Fold the paper</button></div>`;
+    document.body.appendChild(m);
+    m.querySelector('button').onclick = () => { m.remove(); if (S.paperUnread) act('readPaper'); };
   }
 
   function confirmJoin(id) {
