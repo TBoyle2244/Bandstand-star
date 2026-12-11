@@ -256,3 +256,9 @@ const STAFF = {
 const soundTechSalary = fame => Math.min(3000, 150 + Math.round(fame * 0.5));
 const REUNION_GAP_DAYS = 56;        // two years apart before a reunion makes sense
 Object.assign(DATA, { NEMESIS_FAME, NEMESIS_QUOTES, SINGLE_PROMO, SINGLE_GAP_DAYS, AWARDS_NAME, STAFF, soundTechSalary, REUNION_GAP_DAYS });
+
+// ---- v1.9: late-game balance
+const TOP_DECAY_FLOOR = 2000;     // fame above this slowly fades every week (1%): you have to keep earning it
+const UPKEEP_FAME = 1000;         // above this fame you pay weekly for security, lawyers and staff
+const upkeepCost = fame => fame > UPKEEP_FAME ? Math.round((fame - UPKEEP_FAME) * 12) : 0;
+Object.assign(DATA, { TOP_DECAY_FLOOR, UPKEEP_FAME, upkeepCost });

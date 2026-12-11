@@ -23,7 +23,7 @@ test('good gigs and rehearsals lift mood, bad gigs lower it', () => {
 
 test('a bored band gets grumpy without gigs', () => {
   let s = withBand(fresh()); s.lastGigDay = 1;
-  for (let i = 0; i < 6; i++) { s.hunger = 10; s = act(s, 'sleep'); }
+  for (let i = 0; i < 12; i++) { s.hunger = 10; s = act(s, 'sleep'); }
   assert.ok(s.band.length === 0 || s.band[0].mood < 7);
 });
 

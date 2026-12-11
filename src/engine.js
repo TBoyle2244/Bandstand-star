@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, nemesis: null, nextNemesisDay: 0, singles: [], singleChart: [], lastSingleDay: -99, signature: null, awards: [], awardsNight: null, awardsUnseen: false, yearStats: null, staff: {}, formerBands: [], reunionOffer: null, reunion: null, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, weeksAtTop: 0, breakout: null, nemesis: null, nextNemesisDay: 0, singles: [], singleChart: [], lastSingleDay: -99, signature: null, awards: [], awardsNight: null, awardsUnseen: false, yearStats: null, staff: {}, formerBands: [], reunionOffer: null, reunion: null, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -178,8 +178,8 @@
     s.best = s.best || {}; s.best.us = Math.min(s.best.us || 999, c.usRank); s.best.nola = Math.min(s.best.nola || 999, c.nolaRank);
     if (s.band.length) {
       if (n >= 8) moodShift(s, 0.4);
-      else if (n <= 3) moodShift(s, -0.5);
-      if (prev.us - c.usRank <= -3) moodShift(s, -0.3);
+      else if (n <= 2.5) moodShift(s, -0.5);
+      if (prev.us - c.usRank <= -5) moodShift(s, -0.3);
     }
     s.paperUnread = true;
   }
@@ -190,7 +190,7 @@
     const wSong = (s.day - (s.lastSongDay || 1)) / 7, wAlbum = (s.day - (s.lastAlbumDay || 1)) / 7;
     const stale = Math.min(0.06, Math.max(0, wSong - 3) * 0.01 + (s.fame >= 300 ? Math.max(0, wAlbum - 8) * 0.01 : 0));
     if (stale <= 0) return;
-    const loss = r1(s.fame * stale); s.fame = r1(s.fame - loss); moodShift(s, -0.3);
+    const loss = r1(s.fame * stale); s.fame = r1(s.fame - loss); if (stale >= 0.03) moodShift(s, -0.3);
     log.push(`📉 Fans want new music. ${wSong > 3 ? `No new songs in ${Math.floor(wSong)} weeks. ` : ''}${s.fame >= 300 && wAlbum > 8 ? `No new album in ${Math.floor(wAlbum)} weeks. ` : ''}Fame -${loss}.`);
   }
   function newYear(s, log) {
@@ -253,6 +253,28 @@
     return { mult, note };
   }
 
+  // ---- staying on top is expensive and nobody stays there for free
+  function topWeekly(s, log) {
+    // big fame fades a little each week unless you keep earning it
+    for (const k of ['fame', 'fameEU']) { const v = s[k] || 0; if (v > D.TOP_DECAY_FLOOR) s[k] = r1(v - (v - D.TOP_DECAY_FLOOR) * 0.01); }
+    // the bigger you are, the more people you pay to keep the machine running
+    const up = s.retired ? Math.round(D.upkeepCost(s.fame) * 0.25) : D.upkeepCost(s.fame);
+    if (up) { s.money -= up; log.push(`Security, lawyers and staff: $${up.toLocaleString()} this week.`); if (s.money < 0) { moodShift(s, -0.5); log.push('⚠️ You are spending more than you make. The band has noticed.'); } }
+    const c = charts(s);
+    s.weeksAtTop = c.usRank === 1 ? (s.weeksAtTop || 0) + 1 : 0;
+    // a hot new act rises fast to challenge a long-reigning #1
+    const B = s.breakout && s.rivals.find(r => r.name === s.breakout.name);
+    if (B) {
+      B.fame *= s.breakout.week < 8 ? 1.12 : 0.97; s.breakout.week += 1; B.trend = 0;
+      if (s.breakout.week > 16) { s.breakout = null; }
+    } else if (!s.retired && s.weeksAtTop >= 6 && rng(s) < 0.25) {
+      const name = newBandName(s);
+      s.rivals.push({ name, genre: pick(s, D.GENRES), home: pick(s, D.CITIES.filter(x => x.region !== 'eu')).id, fame: Math.round(s.fame * 0.55), eu: Math.round((s.fameEU || 0) * 0.3), trend: 0 });
+      s.breakout = { name, week: 0 };
+      log.push(`🌟 ${name} just exploded out of nowhere. Everyone says they're the next big thing.`);
+    }
+  }
+
   // ---- nemesis: one rival band that shadows you
   function nemesisWeekly(s, log) {
     if (!s.nemesis) {
@@ -266,7 +288,7 @@
     }
     const N = s.nemesis, r = s.rivals.find(x => x.name === N.name);
     if (!r) { s.nemesis = null; return; }
-    N.ratio = clamp(N.ratio + (rng(s) - 0.45) * 0.12, 0.85, 1.2);
+    N.ratio = clamp(N.ratio + (rng(s) - 0.45) * 0.12, 0.85, 1.2 + Math.min(0.35, (s.weeksAtTop || 0) * 0.02));
     r.fame = Math.max(r.fame * 0.98, s.fame * N.ratio); r.trend = 0.004;
     const cities = D.CITIES.filter(c => c.region !== 'eu' && c.fameReq <= Math.max(50, s.fame));
     N.city = pick(s, cities).id; N.until = s.day + 6;
@@ -327,12 +349,19 @@
   function awardsNight(s, forYear, log) {
     const st = ys(s), growth = s.fame - (st.fame0 || 0), avg = st.shows ? st.scoreSum / st.shows : 0;
     const c = charts(s), res = [];
-    const cat = (name, nominee, nominated, winChance) => { if (!nominated) return; const won = rng(s) < winChance; res.push({ cat: name, nominee, won }); };
-    cat('Best New Band', youName(s), forYear <= 3 && growth >= 50, growth >= 150 ? 0.7 : 0.35);
-    cat('Song of the Year', `"${st.bestPeakTitle}"`, st.bestPeak <= 10, st.bestPeak === 1 ? 0.85 : st.bestPeak <= 3 ? 0.5 : 0.15);
-    cat('Album of the Year', `"${st.bestAlbumTitle}"`, st.bestAlbum >= 3, st.bestAlbum >= 4.2 ? 0.7 : st.bestAlbum >= 3.6 ? 0.4 : 0.15);
-    cat('Best Live Act', youName(s), st.shows >= 8 && avg >= 6, avg >= 8 ? 0.8 : avg >= 7 ? 0.45 : 0.15);
-    cat('Band of the Year', youName(s), c.usRank <= 5, c.usRank === 1 ? 0.85 : c.usRank <= 3 ? 0.4 : 0.1);
+    // Voters get tired of giving the same band the same award: each past win in a category cuts your odds there
+    const topRivals = c.us.filter(x => !x.you).slice(0, 6);
+    const cat = (name, nominee, nominated, winChance) => {
+      if (!nominated) return;
+      const past = s.awards.filter(a => a.cat === name).length;
+      const won = rng(s) < winChance * Math.pow(0.6, past);
+      res.push({ cat: name, nominee, won, winner: won ? null : (s.nemesis && rng(s) < 0.5 ? s.nemesis.name : pick(s, topRivals).name) });
+    };
+    cat('Best New Band', youName(s), forYear <= 3 && growth >= 50, growth >= 150 ? 0.4 : 0.2);
+    cat('Song of the Year', `"${st.bestPeakTitle}"`, st.bestPeak <= 10, st.bestPeak === 1 ? 0.3 : st.bestPeak <= 3 ? 0.12 : 0.04);
+    cat('Album of the Year', `"${st.bestAlbumTitle}"`, st.bestAlbum >= 3.5, st.bestAlbum >= 4.5 ? 0.25 : st.bestAlbum >= 4 ? 0.1 : 0.03);
+    cat('Best Live Act', youName(s), st.shows >= 8 && avg >= 6.5, avg >= 8.5 ? 0.25 : avg >= 7.5 ? 0.1 : 0.03);
+    cat('Band of the Year', youName(s), c.usRank <= 5, c.usRank === 1 ? 0.3 : c.usRank <= 3 ? 0.1 : 0.03);
     const wins = res.filter(x => x.won);
     for (const w of wins) { addFame(s, r1(30 + s.fame * 0.03), 'global'); s.awards.push({ year: forYear, cat: w.cat }); }
     if (wins.length) moodShift(s, 1);
@@ -572,11 +601,14 @@
       refreshOpeners(s);
       if (!s.gameOver) labelWeekly(s, log);
       if (!s.gameOver) freshnessWeekly(s, log);
+      if (!s.gameOver) topWeekly(s, log);
       if (!s.gameOver) { nemesisWeekly(s, log); singlesWeekly(s, log); staffWeekly(s, log); reunionWeekly(s, log); }
     }
     if ((s.day - 1) % YR() === 0) newYear(s, log);
     if (!s.fullTime && (s.fame >= D.FULL_TIME_FAME || s.label)) { s.fullTime = true; log.push('🎉 The music pays the bills now. You quit your day job for good.'); }
-    if (s.band.length && s.day - s.lastGigDay > 5 && !s.tour) moodShift(s, -0.15);
+    if (s.band.length && s.day - s.lastGigDay > 10 && !s.tour && !s.retired && s.day >= (s.restUntil || 0)) moodShift(s, -0.15);
+    // a working band that's playing regularly settles down on its own
+    if (s.band.length && s.day - s.lastGigDay <= 3) for (const m of s.band) if ((m.mood ?? 7) < 6) m.mood = r1(m.mood + 0.05);
     // Skills get rusty after 3 days with no practice, rehearsal or gig
     if (s.day - s.lastPracticeDay > 3 && s.stats.technique > 1) {
       s.stats.technique = r1(Math.max(1, s.stats.technique - 0.1));
@@ -1200,6 +1232,6 @@
     } catch { return null; }
   }
 
-  const API = { crowdMods, nemesisWeekly, singlesWeekly, awardsNight, staffWeekly, reunionWeekly, releaseSingle, autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { topWeekly, crowdMods, nemesisWeekly, singlesWeekly, awardsNight, staffWeekly, reunionWeekly, releaseSingle, autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

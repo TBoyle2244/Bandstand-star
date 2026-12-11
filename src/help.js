@@ -5,6 +5,7 @@
   const UPDATED = 'December 11, 2026';
 
   const WHATS_NEW = [
+    'Late-game balance: big fame fades unless you keep earning it, stars pay weekly upkeep, a long-reigning #1 attracts breakout bands and a stronger nemesis, and awards are much harder to win.',
     'Nemesis: a rival band shadows your fame, trash-talks you in the paper, steals crowds and poaches unhappy bandmates.',
     'Singles: release songs to radio, climb the weekly singles chart, and earn a signature hit.',
     'The Golden Riffs: a yearly awards night judged on your past year.',
@@ -43,6 +44,9 @@
     { title: 'Staying popular', body: [
       'Nobody stays on top forever. Once you have 50+ fame, going more than 3 weeks without writing a new song makes fame slip every rent day. At 300+ fame, going more than 8 weeks (2 years) without a new album does too.',
       'Rival bands rise and fall, the biggest ones slowly fade, and new young bands break into the charts every year.',
+      'Above 2,000 fame, 1% of everything over 2,000 fades every rent day, in America and Europe. You have to keep earning it with shows, singles and albums.',
+      'Above 1,000 fame, you pay weekly upkeep for security, lawyers and staff ($12 for every fame point over 1,000). If it puts you in the red, the band gets nervous.',
+      'If you stay #1 in America for 6+ weeks, a breakout band can explode out of nowhere and race up the charts for a couple of months, and your nemesis gets stronger the longer you stay on top.',
     ] },
     { title: 'Fast-forward', body: [
       'The Fast-forward buttons on the Today tab play your usual routine for you so a 40-year career doesn\'t take forever.',
@@ -106,7 +110,8 @@
     ] },
     { title: 'The Golden Riffs (awards)', body: [
       'At the start of every year, The Golden Riffs judge your previous year in five categories: Best New Band (first 3 years, big growth), Song of the Year (your best single\'s peak), Album of the Year (your best album that year), Best Live Act (your average review score over at least 8 shows) and Band of the Year (your U.S. chart spot).',
-      'Do well enough in a category and you\'re nominated; better results mean better odds of winning. Each win adds fame in America and Europe, and cheers up the band.',
+      'Do well enough in a category and you\'re nominated, but winning is hard: even a #1 single or a #1 band only wins about a quarter to a third of the time, and voters get tired of repeat winners, so each past win in a category lowers your odds there. A great 40-year career wins roughly 10–20 trophies. When you lose, the paper names who beat you.',
+      'Each win adds fame in America and Europe, and cheers up the band.',
     ] },
     { title: 'Crew', body: [
       'On the Band tab. Manager (from 100 fame): takes 15% of your show money, keeps the band a little happier every week, gets you 20% more on support tours, and reprints 100 T-shirts when you run low.',
@@ -133,8 +138,8 @@
       'Recruit musicians on the Band tab. You can have up to 3 bandmates. Some only join once you have enough fame, and nobody joins if you stink. New faces show up every week and in every city.',
       'Every bandmate has four things that shape your shows. Technique: how well they play. Gear (1–5): their instrument rig; buy them upgrades on the Band tab, and it cheers them up. Cohesion (0–10): how well they gel with you; it grows each time you rehearse or gig together, faster for players in their own genre. Specialty genre: members play best in their own genre. In a far-off genre their technique counts for less, and they slowly get unhappy.',
       'Recruits show all of this before you invite them, with a colored tag for how well their genre fits your band.',
-      'You are the band leader, but the band can revolt. Bad decisions hurt their mood: bad reviews (3/10 or lower), shows where their cut is tiny, losing money on a tour, missed rent, falling down the charts and fans losing interest. Great reviews and good tours lift it.',
-      'Every bandmate has a mood. Good gigs, rehearsing together, finishing tours and paying them when they ask for a bonus make them happier. Bad gigs, more than 5 days without a gig, missed rent, refusing a bonus and firing someone make them unhappier.',
+      'You are the band leader, but the band can revolt. Bad decisions hurt their mood: terrible reviews (2.5/10 or lower), shows where their cut is tiny, losing money on a tour, missed rent, spending more than you make, falling 5+ spots on the charts and fans badly losing interest. Great reviews and good tours lift it, and a band that plays regularly slowly settles down on its own.',
+      'Every bandmate has a mood. Good gigs, rehearsing together, finishing tours and paying them when they ask for a bonus make them happier. Bad gigs, more than 10 days without a gig (rest breaks don\'t count), missed rent, refusing a bonus and firing someone make them unhappier.',
       'Each rent day, unhappy members may leave for other bands. Very skilled members may also leave if your band is too small-time for them.',
       'If you have 2 or more bandmates and the average mood gets very low, they vote you out. You keep your songs but lose the band, 10% of your fame and all band rehearsal progress.',
       'Other bands looking for your instrument post 2 offers a week. Joining one swaps you to their members and their genre and gives you fame from their fans. You keep your songs but have to rehearse them with the new band.',
