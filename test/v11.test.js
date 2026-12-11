@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const E = require('../src/engine.js');
 const D = require('../src/data.js');
-const fresh = (seed = 42, ev = false) => { const g = E.newGame('T', 'Guitar', 'Rock', seed); g.eventsOn = ev; return g; };
+const fresh = (seed = 42, ev = false) => { const g = E.newGame('T', 'Guitar', 'Rock', seed); g.eventsOn = ev; g.sickOn = false; return g; };
 const act = (s, id, arg) => E.doAction(s, id, arg).state;
 const withSongs = (s, n, q = 3) => { for (let i = 0; i < n; i++) s.songs.push({ id: 'x' + i, title: 'Song ' + i, quality: q, player: 5, band: 0 }); return s; };
 

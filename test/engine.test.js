@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const E = require('../src/engine.js');
 const D = require('../src/data.js');
 
-const fresh = (genre = 'Rock', seed = 42) => { const g = E.newGame('Tester', 'Guitar', genre, seed); g.eventsOn = false; return g; };
+const fresh = (genre = 'Rock', seed = 42) => { const g = E.newGame('Tester', 'Guitar', genre, seed); g.eventsOn = false; g.sickOn = false; return g; };
 const act = (s, id, arg) => E.doAction(s, id, arg).state;
 function toNight(s) { while (s.slot < 2) s = act(s, 'practice'); return s; }
 function finite(s) {

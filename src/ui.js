@@ -12,7 +12,7 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
-  const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', sleep: 'sleep', buy: 'buy', move: 'buy',
+  const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
     billboard: 'fame', record: 'fame', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
@@ -211,6 +211,9 @@
       <div class="fame">Fame ${Math.round(S.fame)}${next ? ` / ${next} ${next === D.FAME_HALL ? 'Hall of Fame' : 'next cities'}` : ' · Hall of Famer'} · rent $${E.home(S).rent} in ${daysToRent} day${daysToRent > 1 ? 's' : ''}<i><b style="width:${pct}%"></b></i></div>
       ${S.gameOver ? `<div class="warn">Evicted. Your career ended on day ${S.day} with ${Math.round(S.fame)} fame and ${S.gigs} gigs played. <button class="hot" id="again" style="margin-top:8px;width:100%;text-align:center">New career</button></div>` : ''}
       ${S.evictionWarning && !S.gameOver ? '<div class="warn">Eviction warning: miss the next rent and you\'re out.</div>' : ''}
+      ${S.sickDay === S.day - 1 ? '<div class="warn">🤒 You lost a day sick in bed from skipping meals. Eat!</div>' : ''}
+      ${S.hungryNights >= 1 && S.sickDay !== S.day - 1 ? '<div class="warn">⚠️ You went to bed hungry. Another hungry night and you\'ll get sick and lose a day.</div>' : ''}
+      ${S.buff && S.buff.until >= S.day ? `<div class="warn" style="border-color:var(--lamp);background:#3a2c16">🔥 ${esc(S.buff.name)}: +${Math.round(S.buff.bonus * 100)}% on your next gig.</div>` : ''}
       ${S.stormDay === S.day ? '<div class="warn">⛈️ Storm tonight: every club is closed.</div>' : ''}
       ${S.festivalUntil >= S.day ? '<div class="warn" style="border-color:var(--moss);background:#163a2a">🎺 Festival crowds: gigs draw 50% more people.</div>' : ''}
       ${S.hallOfFame ? '<div class="warn" style="border-color:var(--lamp);background:#3a2c16">🏆 Hall of Famer. Keep playing for bigger crowds.</div>' : ''}
@@ -244,13 +247,15 @@
       ${btn('jobs', 'Work a shift', S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
-      ${btn('practice', 'Practice', '+technique · 2 energy', { off: off || late || e < 2 })}
+      ${btn('practice', 'Practice', '+technique, smoother songs · 2 energy', { off: off || late || e < 2 })}
+      ${btn('listen', 'Listen to records', '+inspiration · no energy', { off: off || late })}
       ${btn('goto', 'Play a gig', night ? 'Pick a venue · 4 energy' : 'Night only', { arg: 'city', cls: night ? 'hot' : '', off: off || !night || !S.songs.length })}
-      ${btn('show', 'See a show', night ? `$${city().ticket} · +inspiration` : 'Night only', { off: off || !night })}
+      ${btn('show', 'See a show', night ? `$${city().ticket} · +inspiration, fired up` : 'Night only', { off: off || !night })}
       ${btn('shower', 'Shower', S.city === 'nola' ? 'Free at home' : '$25 motel', { off })}
       ${btn('sleep', 'Sleep', 'Next day · full energy', { cls: late ? 'gold' : '', off })}
     </div>
     <h2>You</h2><div class="list"><div class="card">${statLines(S.stats)}
+      <div class="meter" style="margin-top:6px">${(() => { const idle = S.day - (S.lastPracticeDay || S.day); return idle > 3 ? '⚠️ Rusty: technique is slipping. Practice, rehearse or gig.' : idle === 3 ? 'Practice soon or your technique starts to slip.' : 'Chops are fresh.'; })()}</div>
       <div class="meter" style="margin-top:6px">Gear: ${gearName('instrument')} + ${gearName('amp')}</div></div></div>
     <h2>Recent</h2><div class="log">${S.log.slice(0, 12).map(l => `<p>${esc(l)}</p>`).join('') || '<p>Welcome to New Orleans. Rent is due every 7 days.</p>'}</div>
     <h2>Game</h2><div class="grid">

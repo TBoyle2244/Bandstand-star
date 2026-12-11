@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -54,11 +54,31 @@
   const gearMult = s => 0.8 + (s.gear.instrument - 1) * 0.06 + (s.gear.amp - 1) * 0.04;
 
   // Actions that use a time slot, and their energy cost
-  const SLOT_COST = { work: 3, write: 3, rehearse: 2, practice: 2, show: 1, gig: 4, travel: 1 };
+  const SLOT_COST = { work: 3, write: 3, rehearse: 2, practice: 2, show: 1, gig: 4, travel: 1, listen: 0 };
 
   function useSlot(s) { s.slot += 1; s.hunger = clamp(s.hunger - 1, 0, 10); s.hygiene = clamp(s.hygiene - 1, 0, 10); }
 
   function sleep(s, log) {
+    dayTick(s, log);
+    // Skipping meals: one hungry night is a warning, two in a row and you're sick in bed for a day
+    if (!s.gameOver && s.sickOn !== false) {
+      if (s.hunger <= 0) {
+        s.hungryNights += 1;
+        if (s.hungryNights >= 2) {
+          s.sickDays += 1; s.hungryNights = 0;
+          log.push(`🤒 Too many skipped meals. You got sick and spent all of Day ${s.day} in bed.`);
+          s.sickDay = s.day;
+          dayTick(s, log);
+          s.hunger = 3; s.energy = 6; s.hygiene = clamp(s.hygiene - 2, 0, 10);
+          s.stats.technique = r1(clamp(s.stats.technique - 0.2, 0, 10));
+          log.push('You feel weak: energy 6, technique -0.2. Eat something.');
+        } else log.push('⚠️ You went to bed hungry. Eat today or you\'ll get sick.');
+      } else s.hungryNights = 0;
+    }
+    if (!s.gameOver && s.eventsOn !== false && rng(s) < 0.33) rollEvent(s, log);
+  }
+
+  function dayTick(s, log) {
     s.day += 1; s.slot = 0; s.energy = 10;
     const h = home(s);
     s.hunger = clamp(s.hunger - 2, 0, 10);
@@ -84,7 +104,12 @@
       }
       refreshPool(s);
     }
-    if (!s.gameOver && s.eventsOn !== false && rng(s) < 0.33) rollEvent(s, log);
+    // Skills get rusty after 3 days with no practice, rehearsal or gig
+    if (s.day - s.lastPracticeDay > 3 && s.stats.technique > 1) {
+      s.stats.technique = r1(Math.max(1, s.stats.technique - 0.1));
+      log.push('Your chops are getting rusty (technique -0.1). Practice, rehearse or gig.');
+    }
+    if (s.buff && s.buff.until < s.day) s.buff = null;
   }
 
   // ---- random events
@@ -152,7 +177,9 @@
     const bandMult = Math.min(1.05, 0.75 + 0.1 * s.band.length);
     const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
-    const score = songScore * c.fit[s.genre] * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck;
+    const buff = s.buff && s.buff.until >= s.day ? s.buff.bonus : 0;
+    const score = songScore * c.fit[s.genre] * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
+    s.lastPracticeDay = s.day; if (buff) s.buff = null;
     const draw = clamp(0.3 + s.fame / (v.minFame * 1.5 + 40), 0.1, 1) * clamp(0.6 + score * 0.5, 0.5, 1.1);
     const fest = s.festivalUntil >= s.day ? 1.5 : 1;
     const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * fest * (s.hygiene <= 0 ? 0.75 : 1))));
@@ -257,20 +284,35 @@
         const hb = s.city === 'nola' ? home(s).rehearseBonus : 1;
         song.player = r1(clamp(song.player + (1.5 + s.stats.technique * 0.1) * hb, 0, 10));
         if (s.band.length && s.noBandDay !== s.day) song.band = r1(clamp(song.band + 1.5 * hb, 0, 10));
+        s.lastPracticeDay = s.day;
         log.push(`Rehearsed "${song.title}"${s.band.length ? ' with the band' : ''}.`);
         break;
       }
-      case 'practice':
-        s.stats.technique = r1(clamp(s.stats.technique + 0.25, 0, 10));
-        log.push('Scales in the kitchen. Your technique improves a little.');
+      case 'practice': {
+        const gain = r1(Math.max(0.1, 0.45 * (1 - s.stats.technique / 12)));
+        s.stats.technique = r1(clamp(s.stats.technique + gain, 0, 10));
+        for (const x of s.songs) x.player = r1(clamp(x.player + 0.2, 0, 10));
+        s.lastPracticeDay = s.day;
+        log.push(`Scales in the kitchen. Technique +${gain}, and every song feels a bit smoother.`);
         break;
+      }
+      case 'listen': {
+        const gain = r1(s.stats.inspiration >= 8 ? 0.2 : 0.5);
+        s.stats.inspiration = r1(clamp(s.stats.inspiration + gain, 0, 10));
+        s.stats.creativity = r1(clamp(s.stats.creativity + 0.05, 0, 10));
+        if (!s.buff || s.buff.bonus < 0.05) s.buff = { name: 'In the groove', bonus: 0.05, until: s.day + 1 };
+        log.push(`Spun some records on the porch. Inspiration +${gain}, and you're in the groove for your next gig.`);
+        break;
+      }
       case 'show': {
         if (s.slot !== 2) { log.push('Shows are at night.'); return done(); }
         const c = city(s);
         if (s.money < c.ticket) { log.push("Can't afford a ticket."); return done(); }
         s.money -= c.ticket;
-        s.stats.inspiration = r1(clamp(s.stats.inspiration + 0.8 + rng(s) * 0.6, 0, 10));
-        log.push(`Caught a local band for $${c.ticket}. You leave inspired.`);
+        const gain = r1(0.8 + rng(s) * 0.6);
+        s.stats.inspiration = r1(clamp(s.stats.inspiration + gain, 0, 10));
+        s.buff = { name: 'Fired up', bonus: 0.12, until: s.day + 2 };
+        log.push(`Caught a local band for $${c.ticket}. Inspiration +${gain}, and you're fired up: +12% on your next gig.`);
         break;
       }
       case 'gig': {
