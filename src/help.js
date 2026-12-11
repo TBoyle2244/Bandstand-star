@@ -5,6 +5,7 @@
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'The Daily Riff now looks like a real newspaper, with a masthead, a press photo of your band, a Riff Rating, charts and classified ads.',
     'Bandmates now have their own technique, gear and cohesion scores and a specialty genre. You can buy them better gear.',
     'The Daily Riff reviews now spell out what was good and what was bad about your show.',
     'This help guide.',

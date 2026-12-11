@@ -341,6 +341,7 @@
   function critique(s, set, k) {
     const good = [], bad = [];
     const add = (arr, w, t) => arr.push({ w, t });
+    const first = m => m.name.split(' ')[0];
     const byQ = [...set].sort((a, b) => b.quality - a.quality);
     const top = byQ[0], low = byQ[byQ.length - 1];
     if (top.quality >= 3.5) add(good, top.quality, `"${top.title}" was the song of the night.`);
@@ -358,12 +359,12 @@
     if (k.hasBand) {
       const ranked = [...s.band].sort((a, b) => b.stats.technique - a.stats.technique);
       const star = ranked[0], weakest = ranked[ranked.length - 1];
-      if (star.stats.technique >= 7) add(good, star.stats.technique - 3, `${star.name} on ${star.instrument.toLowerCase()} stole the show.`);
-      if (weakest.stats.technique <= 3) add(bad, 6.5 - weakest.stats.technique, `${weakest.name}'s ${weakest.instrument.toLowerCase()} playing was shaky.`);
+      if (star.stats.technique >= 7) add(good, star.stats.technique - 3, `${first(star)} on ${star.instrument.toLowerCase()} stole the show.`);
+      if (weakest.stats.technique <= 3) add(bad, 6.5 - weakest.stats.technique, `${first(weakest)}'s playing on ${weakest.instrument.toLowerCase()} was shaky.`);
       const misfit = s.band.find(m => memberFit(s, m) < 0.7);
-      if (misfit) add(bad, 3.2, `${misfit.name} is a ${misfit.genre} player stuck in a ${s.genre} band, and it showed.`);
+      if (misfit) add(bad, 3.2, `${first(misfit)} is a ${misfit.genre} player stuck in a ${s.genre} band, and it showed.`);
       const fitter = s.band.find(m => m.genre === s.genre && m.stats.technique >= 5);
-      if (fitter && !misfit) add(good, 2.2, `${fitter.name} brings real ${s.genre} feel.`);
+      if (fitter && !misfit) add(good, 2.2, `${first(fitter)} brings real ${s.genre} feel.`);
       if (k.avgGear <= 1.3) add(bad, 2.4, "The band's gear is held together with tape.");
       else if (k.avgGear >= 3.5) add(good, 2.6, "The whole band's rig sounded expensive.");
       const coh = (set.reduce((a, x) => a + x.band, 0) / set.length + k.avgCoh) / 2;

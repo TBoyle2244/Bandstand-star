@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Bandstand">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Oswald:wght@500;700&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <title>Bandstand Star</title>
 <meta name="claude:search" content="A pixel-style band career life sim playable on a phone. Start broke in New Orleans, work shifts, write and rehearse songs, recruit bandmates, buy gear and play gigs to earn fame. Travel to bigger cities and climb toward the Hall of Fame. A rock star management game.">
 <style>
@@ -75,6 +77,45 @@ nav button.on{background:var(--panel);color:var(--lamp)}
 .pills button{text-align:center;flex:1 1 30%}
 .pills button.sel{border-color:var(--neon);color:var(--neon)}
 .muted{color:var(--dim);font-size:12px}
+/* ---- The Daily Riff newspaper ---- */
+.np{--paper:#f1ead8;--ink:#1b1914;--faded:#6a6152;--rule:#1b1914;max-width:470px;width:100%;max-height:90vh;overflow:auto;color:var(--ink);
+  background:radial-gradient(ellipse at 50% 40%,#f4eedd 0%,#efe6cf 70%,#e4d7b6 100%);
+  font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;padding:14px 14px 18px;border-radius:2px;box-shadow:0 12px 40px #000b;position:relative}
+.np::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .25 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.np .mast{text-align:center;font-family:'UnifrakturMaguntia','Old English Text MT',Georgia,serif;font-size:46px;line-height:1;margin:2px 0 2px;letter-spacing:.01em}
+.np .ears{display:flex;justify-content:space-between;align-items:center;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--faded);margin-bottom:2px}
+.np .ear{border:1px solid var(--rule);padding:3px 5px;width:82px;text-align:center;line-height:1.2;color:var(--ink)}
+.np .dateline{display:flex;justify-content:space-between;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;border-top:3px double var(--rule);border-bottom:1px solid var(--rule);padding:4px 0;margin:6px 0 10px}
+.np .kicker{font-family:'Oswald',Impact,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--faded)}
+.np .head{font-family:'Oswald',Impact,'Arial Narrow',sans-serif;font-weight:700;font-size:30px;line-height:.98;text-transform:uppercase;margin:2px 0 6px;letter-spacing:-.005em;color:var(--ink)}
+.np .deck{font-style:italic;font-size:15px;line-height:1.3;margin:0 0 6px}
+.np .byline{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:3px 0;margin-bottom:8px}
+.np figure{margin:0 0 8px}.np figure canvas{display:block;width:100%;border:1px solid var(--rule)}
+.np figcaption{font-size:11px;font-style:italic;color:var(--faded);margin-top:3px}
+.np .cols{column-count:2;column-gap:14px;column-rule:1px solid #b9ad92;font-size:13.5px;line-height:1.42;text-align:justify;hyphens:auto;-webkit-hyphens:auto}
+.np .cols p{margin:0 0 6px}
+.np .cols p:first-child::first-letter{float:left;font-family:'Oswald',Impact,sans-serif;font-weight:700;font-size:44px;line-height:.85;padding:3px 5px 0 0}
+.np .rating{break-inside:avoid;border:2px solid var(--rule);text-align:center;padding:5px 4px;margin:6px 0}
+.np .rating b{display:block;font-family:'Oswald',Impact,sans-serif;font-size:30px;line-height:1}
+.np .rating .st{letter-spacing:2px;font-size:15px}
+.np .gb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;border-top:3px double var(--rule);padding-top:8px}
+.np .gb h5{font-family:'Oswald',Impact,sans-serif;font-size:13px;letter-spacing:.12em;margin:0 0 4px;text-transform:uppercase;border-bottom:1px solid var(--rule)}
+.np .gb p{font-size:12.5px;line-height:1.35;margin:0 0 5px}
+.np .sect{font-family:'Oswald',Impact,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.1em;font-size:15px;text-align:center;border-top:3px double var(--rule);border-bottom:1px solid var(--rule);padding:3px 0;margin:12px 0 6px}
+.np .chart{font-size:12.5px;width:100%;border-collapse:collapse}
+.np .chart td{padding:2px 0;vertical-align:baseline}
+.np .chart .rk{width:22px;font-family:'Oswald',Impact,sans-serif;font-weight:700}
+.np .chart .nm{display:flex;align-items:baseline;min-width:0}
+.np .chart .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np .chart .nm i{flex:1 1 12px;border-bottom:1px dotted #8c8270;margin:0 4px;min-width:12px}
+.np .chart tr.you .nm i{border-color:transparent}
+.np .chart .fm{text-align:right;padding-left:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.np .chart tr.you td{font-weight:700;background:#1b1914;color:var(--paper)}
+.np .ads{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.np .ad{border:1px solid var(--rule);padding:6px;font-size:11px;line-height:1.3;text-align:center}
+.np .ad b{display:block;font-family:'Oswald',Impact,sans-serif;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+.np .fold{margin-top:14px;width:100%;text-align:center;font-family:'Oswald',Impact,sans-serif;letter-spacing:.12em;text-transform:uppercase;background:#1b1914;color:#f1ead8;border-color:#1b1914}
 </style>
 </head>
 <body>
@@ -601,6 +642,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   function critique(s, set, k) {
     const good = [], bad = [];
     const add = (arr, w, t) => arr.push({ w, t });
+    const first = m => m.name.split(' ')[0];
     const byQ = [...set].sort((a, b) => b.quality - a.quality);
     const top = byQ[0], low = byQ[byQ.length - 1];
     if (top.quality >= 3.5) add(good, top.quality, `"${top.title}" was the song of the night.`);
@@ -618,12 +660,12 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     if (k.hasBand) {
       const ranked = [...s.band].sort((a, b) => b.stats.technique - a.stats.technique);
       const star = ranked[0], weakest = ranked[ranked.length - 1];
-      if (star.stats.technique >= 7) add(good, star.stats.technique - 3, `${star.name} on ${star.instrument.toLowerCase()} stole the show.`);
-      if (weakest.stats.technique <= 3) add(bad, 6.5 - weakest.stats.technique, `${weakest.name}'s ${weakest.instrument.toLowerCase()} playing was shaky.`);
+      if (star.stats.technique >= 7) add(good, star.stats.technique - 3, `${first(star)} on ${star.instrument.toLowerCase()} stole the show.`);
+      if (weakest.stats.technique <= 3) add(bad, 6.5 - weakest.stats.technique, `${first(weakest)}'s playing on ${weakest.instrument.toLowerCase()} was shaky.`);
       const misfit = s.band.find(m => memberFit(s, m) < 0.7);
-      if (misfit) add(bad, 3.2, `${misfit.name} is a ${misfit.genre} player stuck in a ${s.genre} band, and it showed.`);
+      if (misfit) add(bad, 3.2, `${first(misfit)} is a ${misfit.genre} player stuck in a ${s.genre} band, and it showed.`);
       const fitter = s.band.find(m => m.genre === s.genre && m.stats.technique >= 5);
-      if (fitter && !misfit) add(good, 2.2, `${fitter.name} brings real ${s.genre} feel.`);
+      if (fitter && !misfit) add(good, 2.2, `${first(fitter)} brings real ${s.genre} feel.`);
       if (k.avgGear <= 1.3) add(bad, 2.4, "The band's gear is held together with tape.");
       else if (k.avgGear >= 3.5) add(good, 2.6, "The whole band's rig sounded expensive.");
       const coh = (set.reduce((a, x) => a + x.band, 0) / set.length + k.avgCoh) / 2;
@@ -951,6 +993,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'The Daily Riff now looks like a real newspaper, with a masthead, a press photo of your band, a Riff Rating, charts and classified ads.',
     'Bandmates now have their own technique, gear and cohesion scores and a specialty genre. You can buy them better gear.',
     'The Daily Riff reviews now spell out what was good and what was bad about your show.',
     'This help guide.',
@@ -1544,37 +1587,78 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   }
 
   // ---------- The Daily Riff ----------
+  // Halftone press photo of the band on stage
+  function pressPhoto(cv) {
+    const W = 96, H = 52, off = document.createElement('canvas'); off.width = W; off.height = H;
+    const g = off.getContext('2d');
+    g.fillStyle = '#222'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#ddd'; g.beginPath(); g.moveTo(40, 0); g.lineTo(56, 0); g.lineTo(70, 30); g.lineTo(26, 30); g.fill();
+    g.fillStyle = '#555'; g.fillRect(0, 30, W, 4);
+    const band = [{ name: S.name, instrument: S.instrument }, ...S.band], step = W / (band.length + 1);
+    band.forEach((b, i) => drawPerson(g, Math.round(step * (i + 1)) - 4, 13, b));
+    for (let i = 0; i < 26; i++) { const x = (i * 37) % W, y = 38 + (i * 7) % 12; g.fillStyle = '#999'; g.fillRect(x, y, 4, 4); g.fillStyle = '#333'; g.fillRect(x, y + 4, 5, 6); }
+    const px = g.getImageData(0, 0, W, H).data;
+    const S2 = 4, ctx = cv.getContext('2d'); cv.width = W * S2; cv.height = H * S2;
+    ctx.fillStyle = '#ece3cc'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.fillStyle = '#1b1914';
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const k = (y * W + x) * 4, lum = (px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11) / 255;
+      const r = (1 - lum) * S2 * 0.62; if (r < 0.25) continue;
+      ctx.beginPath(); ctx.arc(x * S2 + S2 / 2, y * S2 + S2 / 2, r, 0, 6.283); ctx.fill();
+    }
+  }
+  const CRITICS = ['Odile Fontenot', 'Remy Guidry', 'Sal Pecoraro', 'Nadine Thibodeaux', 'Earl Batiste-Moreau'];
+  const ADS = [
+    ['Pawn & Pick', 'Guitars, horns, one accordion. Cash for your gear, no questions. Magazine St.'],
+    ['Mama Dee\'s', 'Red beans every day of the week. Musicians eat for half before 4 PM.'],
+    ['Room for Rent', 'Mid-City. Window unit works. Roommate plays tuba, but quietly.'],
+    ['Lessons', 'Learn scales from a man who opened for somebody once. $10 a half hour.'],
+    ['Lucky Pelican', 'Scratch-offs sold here. Somebody has to win. Probably not you.'],
+    ['Van for Sale', 'Runs great. Smells like fries. AC works on the driver side only.'],
+    ['Second-Line Rentals', 'Tubas, snare drums and umbrellas by the day.'],
+  ];
   function paperModal() {
     if (document.querySelector('.modal.paper')) return;
     const P = S.paper; if (!P) return;
-    const arrow = n => n > 0 ? `<span style="color:#1d7a46">▲${n}</span>` : n < 0 ? `<span style="color:#b3261e">▼${-n}</span>` : '<span style="color:#888">–</span>';
-    const cityName = id => (D.CITIES.find(c => c.id === id) || {}).name || '';
-    const table = (rows, rank, move, total, label) => `<table style="width:100%;border-collapse:collapse;font-size:13px">
-      ${rows.map(x => `<tr style="${x.you ? 'background:#1a1612;color:#efe8d8;font-weight:700' : 'border-bottom:1px solid #cfc6b2'}">
-        <td style="padding:3px 4px;width:26px;text-align:right">${x.rank}</td><td style="padding:3px 4px">${esc(x.name)}${x.you ? ' (you)' : ''}</td>
-        <td style="padding:3px 4px;color:${x.you ? '#efe8d8' : '#6b6152'}">${esc(x.genre)}</td><td style="padding:3px 4px;text-align:right">${x.fame.toLocaleString()}</td></tr>`).join('')}
-      ${rank > rows.length ? `<tr><td colspan="4" style="padding:2px 4px;color:#6b6152">…</td></tr><tr style="background:#1a1612;color:#efe8d8;font-weight:700"><td style="padding:3px 4px;text-align:right">${rank}</td><td style="padding:3px 4px" colspan="2">${esc(S.bandName || S.name)} (you)</td><td style="padding:3px 4px;text-align:right">${Math.round(S.fame).toLocaleString()}</td></tr>` : ''}
-      </table><p style="margin:4px 0 0;font-size:12px;color:#6b6152">${label}: you're #${rank} of ${total} ${arrow(move)}</p>`;
+    const arrow = n => n > 0 ? `▲${n}` : n < 0 ? `▼${-n}` : '—';
+    const h = hash(P.headline + P.day);
+    const critic = CRITICS[h % CRITICS.length];
+    const stars = Math.round(P.score10) / 2;
+    const starTxt = '★'.repeat(Math.floor(stars)) + (stars % 1 ? '½' : '') + '☆'.repeat(5 - Math.ceil(stars));
+    const chart = (rows, rank, total) => `<table class="chart">${rows.map(x => `<tr class="${x.you ? 'you' : ''}"><td class="rk">${x.rank}</td><td class="nm"><span>${esc(x.name)}</span><i></i></td><td class="fm">${x.fame.toLocaleString()}</td></tr>`).join('')}
+      ${rank > rows.length ? `<tr><td></td><td class="nm" style="color:var(--faded)"><span>· · ·</span></td><td></td></tr><tr class="you"><td class="rk">${rank}</td><td class="nm"><span>${esc(S.bandName || S.name)}</span><i></i></td><td class="fm">${Math.round(S.fame).toLocaleString()}</td></tr>` : ''}</table>`;
+    const deck = P.score10 >= 7 ? 'A night the regulars will be talking about' : P.score10 >= 5 ? 'Some good moments, some to forget' : 'There is work to do';
+    const wanted = !S.band.some(b => b.instrument === 'Drums') && S.instrument !== 'Drums' ? [`Drummer Wanted`, `${S.bandName || S.name} seeks steady hands. Must own sticks. Apply at the back bar.`] : null;
+    const ads = [wanted || ADS[h % ADS.length], ADS[(h >> 3) % ADS.length === h % ADS.length ? (h + 1) % ADS.length : (h >> 3) % ADS.length]];
     const m = document.createElement('div'); m.className = 'modal paper';
-    m.innerHTML = `<div style="max-width:460px;width:100%;max-height:88vh;overflow:auto;background:#efe8d8;color:#1a1612;border-radius:3px;padding:14px 14px 12px;
-      font-family:Georgia,'Times New Roman',serif;box-shadow:0 10px 40px #000a">
-      <div style="text-align:center;border-bottom:3px double #1a1612;padding-bottom:6px">
-        <div style="font-size:34px;font-weight:900;letter-spacing:-.02em;line-height:1">The Daily Riff</div>
-        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px">New Orleans · Day ${P.day} · Still 50¢</div></div>
-      <h3 style="font-size:21px;line-height:1.1;margin:12px 0 6px;font-weight:900;color:#1a1612">${esc(P.headline)}</h3>
-      <div style="display:flex;gap:12px;align-items:flex-start">
-        <p style="margin:0;font-size:15px;line-height:1.45;flex:1">${esc(P.review)} <span style="color:#6b6152">Crowd: ${P.crowd.toLocaleString()} in ${esc(P.city)}.</span></p>
-        <div style="flex:0 0 72px;text-align:center;border:2px solid #1a1612;padding:6px 2px">
-          <div style="font-size:30px;font-weight:900;line-height:1">${P.score10}</div><div style="font-size:11px">out of 10</div></div></div>
-      ${(P.good || []).length ? `<p style="margin:10px 0 2px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#1d7a46">What worked</p><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.4">${P.good.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${(P.bad || []).length ? `<p style="margin:10px 0 2px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#b3261e">What didn't</p><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.4">${P.bad.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">Biggest bands in America</h4>
-      ${table(P.us, P.usRank, P.usMove, P.usTotal, 'National chart')}
-      <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">New Orleans top 5</h4>
-      ${table(P.nola, P.nolaRank, P.nolaMove, P.nolaTotal || P.nola.length, 'Hometown chart')}
-      <button style="width:100%;text-align:center;margin-top:14px;font-family:inherit;background:#1a1612;color:#efe8d8;border-color:#1a1612">Fold the paper</button></div>`;
+    m.innerHTML = `<div class="np">
+      <div class="ears"><div class="ear">Late<br>City Edition</div><div class="ear">Weather: hot,<br>${P.day % 3 ? 'muggy' : 'rain likely'}</div></div>
+      <div class="mast">The Daily Riff</div>
+      <div class="dateline"><span>Vol. I · No. ${P.day}</span><span>New Orleans, La.</span><span>Day ${P.day}</span><span>50¢</span></div>
+      <div class="kicker">Last night's show · ${esc(P.city)}</div>
+      <div class="head">${esc(P.headline)}</div>
+      <p class="deck">${deck}; ${P.crowd.toLocaleString()} turned out.</p>
+      <div class="byline">By ${esc(critic)}, music critic</div>
+      <figure><canvas id="npPhoto"></canvas><figcaption>${esc(S.bandName || S.name)} on stage last night. Staff photo.</figcaption></figure>
+      <div class="cols">
+        <p>${esc(P.review)}</p>
+        <div class="rating">THE RIFF RATING<b>${P.score10}<span style="font-size:15px">/10</span></b><div class="st">${starTxt}</div></div>
+        <p>${esc(P.cap ? `The room held ${P.crowd.toLocaleString()} of a possible ${P.cap.toLocaleString()}${P.crowd / P.cap > 0.9 ? ', and it was shoulder to shoulder' : P.crowd / P.cap < 0.35 ? ', and you could hear the ice machine between songs' : ''}.` : '')} ${esc(P.good.length ? 'Read on for what worked.' : 'Little worked.')} ${esc(P.bad.length ? 'And for what did not.' : '')}</p>
+      </div>
+      <div class="gb"><div><h5>The good</h5>${(P.good || []).map(t => `<p>+ ${esc(t)}</p>`).join('') || '<p>Not much to report.</p>'}</div>
+        <div><h5>The bad</h5>${(P.bad || []).map(t => `<p>− ${esc(t)}</p>`).join('') || '<p>A clean night.</p>'}</div></div>
+      <div class="sect">The Charts</div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px">
+        <div><div class="kicker" style="margin-bottom:2px">National top 10</div>${chart(P.us, P.usRank, P.usTotal)}
+          <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.usRank} of ${P.usTotal} (${arrow(P.usMove)})</p></div>
+        <div><div class="kicker" style="margin-bottom:2px">New Orleans top 5</div>${chart(P.nola, P.nolaRank, P.nolaTotal || P.nola.length)}
+          <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.nolaRank} (${arrow(P.nolaMove)})</p></div>
+      </div>
+      <div class="sect" style="font-size:12px">Classifieds</div>
+      <div class="ads">${ads.map(([t, b]) => `<div class="ad"><b>${esc(t)}</b>${esc(b)}</div>`).join('')}</div>
+      <button class="fold">Fold the paper</button></div>`;
     document.body.appendChild(m);
-    m.querySelector('button').onclick = () => { m.remove(); if (S.paperUnread) act('readPaper'); };
+    try { pressPhoto(m.querySelector('#npPhoto')); } catch (e) {}
+    m.querySelector('.fold').onclick = () => { m.remove(); if (S.paperUnread) act('readPaper'); };
   }
 
   function confirmJoin(id) {

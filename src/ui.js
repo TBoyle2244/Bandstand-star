@@ -350,37 +350,78 @@
   }
 
   // ---------- The Daily Riff ----------
+  // Halftone press photo of the band on stage
+  function pressPhoto(cv) {
+    const W = 96, H = 52, off = document.createElement('canvas'); off.width = W; off.height = H;
+    const g = off.getContext('2d');
+    g.fillStyle = '#222'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#ddd'; g.beginPath(); g.moveTo(40, 0); g.lineTo(56, 0); g.lineTo(70, 30); g.lineTo(26, 30); g.fill();
+    g.fillStyle = '#555'; g.fillRect(0, 30, W, 4);
+    const band = [{ name: S.name, instrument: S.instrument }, ...S.band], step = W / (band.length + 1);
+    band.forEach((b, i) => drawPerson(g, Math.round(step * (i + 1)) - 4, 13, b));
+    for (let i = 0; i < 26; i++) { const x = (i * 37) % W, y = 38 + (i * 7) % 12; g.fillStyle = '#999'; g.fillRect(x, y, 4, 4); g.fillStyle = '#333'; g.fillRect(x, y + 4, 5, 6); }
+    const px = g.getImageData(0, 0, W, H).data;
+    const S2 = 4, ctx = cv.getContext('2d'); cv.width = W * S2; cv.height = H * S2;
+    ctx.fillStyle = '#ece3cc'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.fillStyle = '#1b1914';
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const k = (y * W + x) * 4, lum = (px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11) / 255;
+      const r = (1 - lum) * S2 * 0.62; if (r < 0.25) continue;
+      ctx.beginPath(); ctx.arc(x * S2 + S2 / 2, y * S2 + S2 / 2, r, 0, 6.283); ctx.fill();
+    }
+  }
+  const CRITICS = ['Odile Fontenot', 'Remy Guidry', 'Sal Pecoraro', 'Nadine Thibodeaux', 'Earl Batiste-Moreau'];
+  const ADS = [
+    ['Pawn & Pick', 'Guitars, horns, one accordion. Cash for your gear, no questions. Magazine St.'],
+    ['Mama Dee\'s', 'Red beans every day of the week. Musicians eat for half before 4 PM.'],
+    ['Room for Rent', 'Mid-City. Window unit works. Roommate plays tuba, but quietly.'],
+    ['Lessons', 'Learn scales from a man who opened for somebody once. $10 a half hour.'],
+    ['Lucky Pelican', 'Scratch-offs sold here. Somebody has to win. Probably not you.'],
+    ['Van for Sale', 'Runs great. Smells like fries. AC works on the driver side only.'],
+    ['Second-Line Rentals', 'Tubas, snare drums and umbrellas by the day.'],
+  ];
   function paperModal() {
     if (document.querySelector('.modal.paper')) return;
     const P = S.paper; if (!P) return;
-    const arrow = n => n > 0 ? `<span style="color:#1d7a46">▲${n}</span>` : n < 0 ? `<span style="color:#b3261e">▼${-n}</span>` : '<span style="color:#888">–</span>';
-    const cityName = id => (D.CITIES.find(c => c.id === id) || {}).name || '';
-    const table = (rows, rank, move, total, label) => `<table style="width:100%;border-collapse:collapse;font-size:13px">
-      ${rows.map(x => `<tr style="${x.you ? 'background:#1a1612;color:#efe8d8;font-weight:700' : 'border-bottom:1px solid #cfc6b2'}">
-        <td style="padding:3px 4px;width:26px;text-align:right">${x.rank}</td><td style="padding:3px 4px">${esc(x.name)}${x.you ? ' (you)' : ''}</td>
-        <td style="padding:3px 4px;color:${x.you ? '#efe8d8' : '#6b6152'}">${esc(x.genre)}</td><td style="padding:3px 4px;text-align:right">${x.fame.toLocaleString()}</td></tr>`).join('')}
-      ${rank > rows.length ? `<tr><td colspan="4" style="padding:2px 4px;color:#6b6152">…</td></tr><tr style="background:#1a1612;color:#efe8d8;font-weight:700"><td style="padding:3px 4px;text-align:right">${rank}</td><td style="padding:3px 4px" colspan="2">${esc(S.bandName || S.name)} (you)</td><td style="padding:3px 4px;text-align:right">${Math.round(S.fame).toLocaleString()}</td></tr>` : ''}
-      </table><p style="margin:4px 0 0;font-size:12px;color:#6b6152">${label}: you're #${rank} of ${total} ${arrow(move)}</p>`;
+    const arrow = n => n > 0 ? `▲${n}` : n < 0 ? `▼${-n}` : '—';
+    const h = hash(P.headline + P.day);
+    const critic = CRITICS[h % CRITICS.length];
+    const stars = Math.round(P.score10) / 2;
+    const starTxt = '★'.repeat(Math.floor(stars)) + (stars % 1 ? '½' : '') + '☆'.repeat(5 - Math.ceil(stars));
+    const chart = (rows, rank, total) => `<table class="chart">${rows.map(x => `<tr class="${x.you ? 'you' : ''}"><td class="rk">${x.rank}</td><td class="nm"><span>${esc(x.name)}</span><i></i></td><td class="fm">${x.fame.toLocaleString()}</td></tr>`).join('')}
+      ${rank > rows.length ? `<tr><td></td><td class="nm" style="color:var(--faded)"><span>· · ·</span></td><td></td></tr><tr class="you"><td class="rk">${rank}</td><td class="nm"><span>${esc(S.bandName || S.name)}</span><i></i></td><td class="fm">${Math.round(S.fame).toLocaleString()}</td></tr>` : ''}</table>`;
+    const deck = P.score10 >= 7 ? 'A night the regulars will be talking about' : P.score10 >= 5 ? 'Some good moments, some to forget' : 'There is work to do';
+    const wanted = !S.band.some(b => b.instrument === 'Drums') && S.instrument !== 'Drums' ? [`Drummer Wanted`, `${S.bandName || S.name} seeks steady hands. Must own sticks. Apply at the back bar.`] : null;
+    const ads = [wanted || ADS[h % ADS.length], ADS[(h >> 3) % ADS.length === h % ADS.length ? (h + 1) % ADS.length : (h >> 3) % ADS.length]];
     const m = document.createElement('div'); m.className = 'modal paper';
-    m.innerHTML = `<div style="max-width:460px;width:100%;max-height:88vh;overflow:auto;background:#efe8d8;color:#1a1612;border-radius:3px;padding:14px 14px 12px;
-      font-family:Georgia,'Times New Roman',serif;box-shadow:0 10px 40px #000a">
-      <div style="text-align:center;border-bottom:3px double #1a1612;padding-bottom:6px">
-        <div style="font-size:34px;font-weight:900;letter-spacing:-.02em;line-height:1">The Daily Riff</div>
-        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px">New Orleans · Day ${P.day} · Still 50¢</div></div>
-      <h3 style="font-size:21px;line-height:1.1;margin:12px 0 6px;font-weight:900;color:#1a1612">${esc(P.headline)}</h3>
-      <div style="display:flex;gap:12px;align-items:flex-start">
-        <p style="margin:0;font-size:15px;line-height:1.45;flex:1">${esc(P.review)} <span style="color:#6b6152">Crowd: ${P.crowd.toLocaleString()} in ${esc(P.city)}.</span></p>
-        <div style="flex:0 0 72px;text-align:center;border:2px solid #1a1612;padding:6px 2px">
-          <div style="font-size:30px;font-weight:900;line-height:1">${P.score10}</div><div style="font-size:11px">out of 10</div></div></div>
-      ${(P.good || []).length ? `<p style="margin:10px 0 2px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#1d7a46">What worked</p><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.4">${P.good.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${(P.bad || []).length ? `<p style="margin:10px 0 2px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#b3261e">What didn't</p><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.4">${P.bad.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">Biggest bands in America</h4>
-      ${table(P.us, P.usRank, P.usMove, P.usTotal, 'National chart')}
-      <h4 style="margin:14px 0 4px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;border-top:1px solid #1a1612;padding-top:8px">New Orleans top 5</h4>
-      ${table(P.nola, P.nolaRank, P.nolaMove, P.nolaTotal || P.nola.length, 'Hometown chart')}
-      <button style="width:100%;text-align:center;margin-top:14px;font-family:inherit;background:#1a1612;color:#efe8d8;border-color:#1a1612">Fold the paper</button></div>`;
+    m.innerHTML = `<div class="np">
+      <div class="ears"><div class="ear">Late<br>City Edition</div><div class="ear">Weather: hot,<br>${P.day % 3 ? 'muggy' : 'rain likely'}</div></div>
+      <div class="mast">The Daily Riff</div>
+      <div class="dateline"><span>Vol. I · No. ${P.day}</span><span>New Orleans, La.</span><span>Day ${P.day}</span><span>50¢</span></div>
+      <div class="kicker">Last night's show · ${esc(P.city)}</div>
+      <div class="head">${esc(P.headline)}</div>
+      <p class="deck">${deck}; ${P.crowd.toLocaleString()} turned out.</p>
+      <div class="byline">By ${esc(critic)}, music critic</div>
+      <figure><canvas id="npPhoto"></canvas><figcaption>${esc(S.bandName || S.name)} on stage last night. Staff photo.</figcaption></figure>
+      <div class="cols">
+        <p>${esc(P.review)}</p>
+        <div class="rating">THE RIFF RATING<b>${P.score10}<span style="font-size:15px">/10</span></b><div class="st">${starTxt}</div></div>
+        <p>${esc(P.cap ? `The room held ${P.crowd.toLocaleString()} of a possible ${P.cap.toLocaleString()}${P.crowd / P.cap > 0.9 ? ', and it was shoulder to shoulder' : P.crowd / P.cap < 0.35 ? ', and you could hear the ice machine between songs' : ''}.` : '')} ${esc(P.good.length ? 'Read on for what worked.' : 'Little worked.')} ${esc(P.bad.length ? 'And for what did not.' : '')}</p>
+      </div>
+      <div class="gb"><div><h5>The good</h5>${(P.good || []).map(t => `<p>+ ${esc(t)}</p>`).join('') || '<p>Not much to report.</p>'}</div>
+        <div><h5>The bad</h5>${(P.bad || []).map(t => `<p>− ${esc(t)}</p>`).join('') || '<p>A clean night.</p>'}</div></div>
+      <div class="sect">The Charts</div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px">
+        <div><div class="kicker" style="margin-bottom:2px">National top 10</div>${chart(P.us, P.usRank, P.usTotal)}
+          <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.usRank} of ${P.usTotal} (${arrow(P.usMove)})</p></div>
+        <div><div class="kicker" style="margin-bottom:2px">New Orleans top 5</div>${chart(P.nola, P.nolaRank, P.nolaTotal || P.nola.length)}
+          <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.nolaRank} (${arrow(P.nolaMove)})</p></div>
+      </div>
+      <div class="sect" style="font-size:12px">Classifieds</div>
+      <div class="ads">${ads.map(([t, b]) => `<div class="ad"><b>${esc(t)}</b>${esc(b)}</div>`).join('')}</div>
+      <button class="fold">Fold the paper</button></div>`;
     document.body.appendChild(m);
-    m.querySelector('button').onclick = () => { m.remove(); if (S.paperUnread) act('readPaper'); };
+    try { pressPhoto(m.querySelector('#npPhoto')); } catch (e) {}
+    m.querySelector('.fold').onclick = () => { m.remove(); if (S.paperUnread) act('readPaper'); };
   }
 
   function confirmJoin(id) {
