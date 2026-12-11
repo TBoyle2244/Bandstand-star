@@ -294,11 +294,19 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     return s;
   }
 
-  function makeRecruit(s, instrument, fameReq) {
+  function makeRecruit(s, instrument, fameReq, genre) {
     const lvl = 1 + fameReq / 120;
     const stat = () => r1(clamp(lvl + rng(s) * 3, 0, 10));
+    const g = genre || (rng(s) < 0.5 ? s.genre : pick(s, D.GENRES));
     return { id: 'r' + (s.nextId++), name: `${pick(s, D.FIRST_NAMES)} "${pick(s, D.NICKS)}"`,
-      instrument, fameReq, mood: 7, stats: { creativity: stat(), inspiration: stat(), technique: stat(), luck: stat() } };
+      instrument, fameReq, mood: 7, genre: g, gear: clamp(1 + Math.floor(fameReq / 300 + rng(s) * 1.6), 1, 5),
+      cohesion: g === s.genre ? 4 : 3, stats: { creativity: stat(), inspiration: stat(), technique: stat(), luck: stat() } };
+  }
+  // How well a member's specialty fits the band's genre (1 = same genre)
+  const memberFit = (s, m) => D.GENRE_MATCH[s.genre][m.genre || s.genre];
+  const memberGearCost = tier => (D.GEAR.find(g => g.slot === 'instrument' && g.tier === tier + 1) || {}).price;
+  function growCohesion(s, amt) {
+    for (const m of s.band) m.cohesion = r1(clamp((m.cohesion ?? 4) + amt * (memberFit(s, m) >= 1 ? 1 : 0.6), 0, 10));
   }
 
   function refreshPool(s) {
@@ -397,9 +405,10 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       const fame = Math.round(s.fame * (i === 0 ? 0.6 + rng(s) * 0.4 : 1 + rng(s) * 1.2) + 20);
       const others = D.INSTRUMENTS.filter(x => x !== s.instrument);
       const size = 2 + Math.floor(rng(s) * 2);
+      const og = pick(s, D.GENRES);
       const members = [];
-      for (let k = 0; k < size; k++) { const m = makeRecruit(s, others[(k + Math.floor(rng(s) * others.length)) % others.length], fame); m.fameReq = 0; members.push(m); }
-      s.bandOffers.push({ id: 'b' + (s.nextId++), name: newBandName(s), genre: pick(s, D.GENRES), fame, minFame: Math.round(fame * 0.5), members });
+      for (let k = 0; k < size; k++) { const m = makeRecruit(s, others[(k + Math.floor(rng(s) * others.length)) % others.length], fame, rng(s) < 0.8 ? og : pick(s, D.GENRES)); m.fameReq = 0; m.cohesion = 3; members.push(m); }
+      s.bandOffers.push({ id: 'b' + (s.nextId++), name: newBandName(s), genre: og, fame, minFame: Math.round(fame * 0.5), members });
     }
   }
   function bandWeekly(s, log) {
@@ -572,13 +581,18 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     const hasBand = s.band.length > 0;
     let songScore = set.reduce((a, x) => a + x.quality / 5 * 0.55 + x.player / 10 * 0.25 + (hasBand ? x.band / 10 * 0.2 : 0.05), 0) / set.length;
     songScore *= 0.8 + Math.min(set.length, 5) / 5 * 0.2;
-    const techs = [s.stats.technique, ...s.band.map(b => b.stats.technique)];
+    // Members play best in their own specialty genre
+    const techs = [s.stats.technique, ...s.band.map(b => b.stats.technique * (0.7 + 0.3 * memberFit(s, b)))];
     const tech = techs.reduce((a, b) => a + b, 0) / techs.length;
-    const bandMult = Math.min(1.05, 0.75 + 0.1 * s.band.length);
+    const avgCoh = hasBand ? s.band.reduce((a, b) => a + (b.cohesion ?? 4), 0) / s.band.length : 0;
+    const avgGear = hasBand ? s.band.reduce((a, b) => a + (b.gear ?? 1), 0) / s.band.length : 1;
+    const bandMult = Math.min(1.05, 0.75 + 0.1 * s.band.length) * (hasBand ? (0.85 + avgCoh * 0.025) * (0.9 + (avgGear - 1) * 0.05) : 1);
     const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
     const buff = s.buff && s.buff.until >= s.day ? s.buff.bonus : 0;
-    s.lastPerf = critique(s, set, { tech, fit, buff, hasBand });
+    s.lastPerf = critique(s, set, { tech, fit, buff, hasBand, avgCoh, avgGear });
+    growCohesion(s, 0.15);
+    for (const m of s.band) if (memberFit(s, m) < 0.7) m.mood = r1(clamp(m.mood - 0.1, 0, 10));
     s.lastPracticeDay = s.day; s.lastGigDay = s.day; if (buff) s.buff = null;
     for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
     return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
@@ -602,7 +616,17 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     if (k.tech >= 6) add(good, k.tech - 2, 'Sharp technique: the playing was clean and confident.');
     else if (k.tech <= 3.5) add(bad, 7 - k.tech, "Sloppy playing. The technique just isn't there yet.");
     if (k.hasBand) {
-      const coh = set.reduce((a, x) => a + x.band, 0) / set.length;
+      const ranked = [...s.band].sort((a, b) => b.stats.technique - a.stats.technique);
+      const star = ranked[0], weakest = ranked[ranked.length - 1];
+      if (star.stats.technique >= 7) add(good, star.stats.technique - 3, `${star.name} on ${star.instrument.toLowerCase()} stole the show.`);
+      if (weakest.stats.technique <= 3) add(bad, 6.5 - weakest.stats.technique, `${weakest.name}'s ${weakest.instrument.toLowerCase()} playing was shaky.`);
+      const misfit = s.band.find(m => memberFit(s, m) < 0.7);
+      if (misfit) add(bad, 3.2, `${misfit.name} is a ${misfit.genre} player stuck in a ${s.genre} band, and it showed.`);
+      const fitter = s.band.find(m => m.genre === s.genre && m.stats.technique >= 5);
+      if (fitter && !misfit) add(good, 2.2, `${fitter.name} brings real ${s.genre} feel.`);
+      if (k.avgGear <= 1.3) add(bad, 2.4, "The band's gear is held together with tape.");
+      else if (k.avgGear >= 3.5) add(good, 2.6, "The whole band's rig sounded expensive.");
+      const coh = (set.reduce((a, x) => a + x.band, 0) / set.length + k.avgCoh) / 2;
       if (coh >= 6) add(good, coh - 2, 'Great cohesion: the band was locked in together.');
       else if (coh <= 3) add(bad, 6 - coh, 'No cohesion. The band never gelled; they need more rehearsals together.');
     } else add(bad, 2.5, "A solo act can only do so much. This sound needs a full band.");
@@ -679,6 +703,16 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       travel: 'The tour decides where you go next.', show: 'You see the headliner every night already.', move: "You can't move apartments from the road.",
       record: 'No studio time while you are on tour.', joinBand: 'Finish the tour before switching bands.', tourAccept: "You're already on a tour." };
     if (s.tour && TOUR_BLOCK[id]) { log.push(TOUR_BLOCK[id]); return done(); }
+    if (id === 'memberGear') {
+      const m = s.band.find(b => b.id === arg);
+      if (!m) { log.push("They're not in the band."); return done(); }
+      if ((m.gear ?? 1) >= 5) { log.push(`${m.name} already has top-shelf gear.`); return done(); }
+      const cost = memberGearCost(m.gear ?? 1);
+      if (s.money < cost) { log.push(`New gear for ${m.name} costs $${cost}.`); return done(); }
+      s.money -= cost; m.gear = (m.gear ?? 1) + 1; m.mood = r1(clamp(m.mood + 1, 0, 10));
+      log.push(`Bought ${m.name} a new ${m.instrument.toLowerCase()} rig (gear ${m.gear}/5). They're thrilled.`);
+      return done();
+    }
     if (id === 'joinBand') {
       const o = (s.bandOffers || []).find(x => x.id === arg);
       if (!o) { log.push('That band found someone else.'); return done(); }
@@ -791,7 +825,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
         if (!song) { log.push('Pick a song to rehearse.'); return done(); }
         const hb = s.city === 'nola' ? home(s).rehearseBonus : 1;
         song.player = r1(clamp(song.player + (1.5 + s.stats.technique * 0.1) * hb, 0, 10));
-        if (s.band.length && s.noBandDay !== s.day) song.band = r1(clamp(song.band + 1.5 * hb, 0, 10));
+        if (s.band.length && s.noBandDay !== s.day) { song.band = r1(clamp(song.band + 1.5 * hb, 0, 10)); growCohesion(s, 0.3); }
         s.lastPracticeDay = s.day;
         if (s.band.length) moodShift(s, s.hygiene <= 0 ? -0.3 : 0.2);
         log.push(`Rehearsed "${song.title}"${s.band.length ? ' with the band' : ''}.`);
@@ -900,12 +934,12 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       const s = JSON.parse(json);
       if (!s || s.v !== VERSION || !s.stats || !Array.isArray(s.songs) || !Array.isArray(s.band)) return null;
       const out = { ...DEFAULTS(), ...s };
-      out.band = out.band.map(b => ({ mood: 7, ...b }));
+      out.band = out.band.map(b => ({ mood: 7, genre: out.genre, gear: 1, cohesion: 4, ...b }));
       return out;
     } catch { return null; }
   }
 
-  const API = { charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -917,6 +951,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'Bandmates now have their own technique, gear and cohesion scores and a specialty genre. You can buy them better gear.',
     'The Daily Riff reviews now spell out what was good and what was bad about your show.',
     'This help guide.',
     'The Daily Riff: show reviews and national and New Orleans charts every morning after you play.',
@@ -971,13 +1006,15 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       'Storms cancel every gig that night. Festival weekends bring 1.5× crowds for 3 nights.',
     ] },
     { title: 'The Daily Riff (newspaper)', body: [
-      'The morning after any show, The Daily Riff runs a review that scores your show out of 10. It names what worked and what didn\'t: specific songs, technique, band cohesion, gear, crowd fit, even if you looked starving.',
+      'The morning after any show, The Daily Riff runs a review that scores your show out of 10. It names what worked and what didn\'t: specific songs, technique, band cohesion, gear, crowd fit, bandmates by name (who stole the show, who was shaky, who is in the wrong genre), even if you looked starving.',
       'It also prints the 10 biggest bands in America and the New Orleans top 5, with your spot and how far you moved.',
       'Rival bands rise and fall every day. Bands you leave stay on the charts.',
       'Re-read today\'s paper from the button at the top of the Today tab.',
     ] },
     { title: 'Your band', body: [
       'Recruit musicians on the Band tab. You can have up to 3 bandmates. Some only join once you have enough fame, and nobody joins if you stink. New faces show up every week and in every city.',
+      'Every bandmate has four things that shape your shows. Technique: how well they play. Gear (1–5): their instrument rig; buy them upgrades on the Band tab, and it cheers them up. Cohesion (0–10): how well they gel with you; it grows each time you rehearse or gig together, faster for players in their own genre. Specialty genre: members play best in their own genre. In a far-off genre their technique counts for less, and they slowly get unhappy.',
+      'Recruits show all of this before you invite them, with a colored tag for how well their genre fits your band.',
       'Every bandmate has a mood. Good gigs, rehearsing together, finishing tours and paying them when they ask for a bonus make them happier. Bad gigs, more than 5 days without a gig, missed rent, refusing a bonus and firing someone make them unhappier.',
       'Each rent day, unhappy members may leave for other bands. Very skilled members may also leave if your band is too small-time for them.',
       'If you have 2 or more bandmates and the average mood gets very low, they vote you out. You keep your songs but lose the band, 10% of your fame and all band rehearsal progress.',
@@ -1170,7 +1207,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -1456,15 +1493,28 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     const col = m >= 6 ? 'var(--moss)' : m >= 4 ? 'var(--lamp)' : 'var(--bad)';
     return `<div class="row meter" style="margin-top:6px"><span>Mood: ${moodWord(m)}</span><span style="flex:0 0 40%;height:9px;background:#0c0814;border:2px solid var(--edge)"><b style="display:block;height:100%;width:${m * 10}%;background:${col}"></b></span></div>`;
   }
+  function scoreBar(label, v, max, col) {
+    return `<div class="row meter"><span>${label}</span><span style="display:flex;align-items:center;gap:6px;flex:0 0 55%"><span style="flex:1;height:9px;background:#0c0814;border:2px solid var(--edge)"><b style="display:block;height:100%;width:${v / max * 100}%;background:${col}"></b></span><span style="width:34px;text-align:right">${v}${max === 5 ? '/5' : ''}</span></span></div>`;
+  }
+  function memberLines(m) {
+    const fit = E.memberFit(S, m);
+    const g = m.gear ?? 1, coh = m.cohesion ?? 4;
+    return `<div style="margin:6px 0 2px"><span class="tag" style="border-color:${fit >= 1 ? 'var(--moss)' : fit >= 0.8 ? 'var(--lamp)' : 'var(--bad)'};color:${fit >= 1 ? 'var(--moss)' : fit >= 0.8 ? 'var(--lamp)' : 'var(--bad)'}">${esc(m.genre || S.genre)} specialist${fit >= 1 ? '' : fit >= 0.8 ? ' · close fit' : ' · poor fit'}</span></div>
+      ${scoreBar('Technique', m.stats.technique, 10, 'var(--neon)')}
+      ${scoreBar('Gear', g, 5, 'var(--lamp)')}
+      ${scoreBar('Cohesion', coh, 10, 'var(--moss)')}
+      <div class="meter" style="margin-top:2px">Creativity ${m.stats.creativity} · Luck ${m.stats.luck}</div>`;
+  }
   function bandTab() {
     const pool = E.recruitPool(S), avg = E.bandMood(S);
     const offers = S.bandOffers || [];
     return `<h2>${S.bandName ? esc(S.bandName) : 'Solo'} · ${S.band.length + 1} of ${D.MAX_BAND + 1}</h2><div class="list">
       ${S.band.length >= 2 && avg < 4 ? `<div class="warn" style="margin:0">The band is unhappy (${moodWord(avg)}). If the mood stays this low they'll vote you out at the end of the week. Play good gigs, rehearse together, or pay up when they ask.</div>` : ''}
       <div class="card"><div class="row"><b>${esc(S.name)}</b><span class="tag">${esc(S.instrument)} · you</span></div>${statLines(S.stats)}</div>
-      ${S.band.map(b => `<div class="card"><div class="row"><b>${esc(b.name)}</b><span class="tag">${esc(b.instrument)}</span></div>${statLines(b.stats)}${moodLine(b.mood ?? 7)}
-        ${btn('fire', 'Let go', 'The others get nervous', { arg: b.id })}</div>`).join('')}
-      <p class="muted">${S.band.length ? 'Bandmates boost every gig and take an equal cut. Good gigs, tours and rehearsals keep them happy. Long gaps without gigs, missed rent and bad shows wear them down. Unhappy or outgrown members leave for other bands.' : S.kickedOut ? 'You got voted out of your last band. Recruit new players below, or join another band.' : 'Playing solo caps your shows. Recruit some players below.'}</p>
+      ${S.band.map(b => { const g = b.gear ?? 1, cost = E.memberGearCost(g); return `<div class="card"><div class="row"><b>${esc(b.name)}</b><span class="tag">${esc(b.instrument)}</span></div>${memberLines(b)}${moodLine(b.mood ?? 7)}
+        <div class="grid" style="padding:0;margin-top:8px">${btn('memberGear', g >= 5 ? 'Top gear' : 'Upgrade gear', g >= 5 ? 'Nothing better to buy' : `${money(cost)} · gear ${g + 1}/5`, { arg: b.id, off: g >= 5 || S.money < cost || S.gameOver })}
+        ${btn('fire', 'Let go', 'The others get nervous', { arg: b.id })}</div></div>`; }).join('')}
+      <p class="muted">${S.band.length ? 'Each bandmate has a technique, gear and cohesion score and a specialty genre. Members play best in their own genre, cohesion grows as you rehearse and gig together, and you can buy them better gear. Bandmates take an equal cut. Good gigs, tours and rehearsals keep them happy. Long gaps without gigs, missed rent and bad shows wear them down. Unhappy or outgrown members leave for other bands.' : S.kickedOut ? 'You got voted out of your last band. Recruit new players below, or join another band.' : 'Playing solo caps your shows. Recruit some players below.'}</p>
     </div>
     <h2>Bands looking for ${/^[AEIOU]/.test(S.instrument) ? 'an' : 'a'} ${esc(S.instrument.toLowerCase())} player</h2><div class="list">${offers.length ? offers.map(o => `
       <div class="card"><div class="row"><b>${esc(o.name)}</b><span class="tag">${esc(o.genre)} · ${o.fame} fame</span></div>
@@ -1472,7 +1522,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       <p class="meter" style="margin:0 0 8px">Joining means leaving ${S.band.length ? esc(S.bandName || 'your band') : 'solo life'} behind${o.genre !== S.genre ? `, switching to ${esc(o.genre)}` : ''}, and +${Math.round(o.fame * 0.25)} fame from their fans. You keep your songs.</p>
       <button data-join="${o.id}" ${S.fame < o.minFame || S.tour || S.gameOver ? 'disabled' : ''}>${S.fame < o.minFame ? `Needs ${o.minFame} fame` : S.tour ? 'Finish your tour first' : 'Join this band'}</button></div>`).join('') : '<div class="card meter">Other bands start asking about you once you have some fame. Offers change every week.</div>'}</div>
     <h2>Musicians in ${esc(city().name)}</h2><div class="list">${pool.length ? pool.map(r => `
-      <div class="card"><div class="row"><b>${esc(r.name)}</b><span class="tag">${esc(r.instrument)}</span></div>${statLines(r.stats)}
+      <div class="card"><div class="row"><b>${esc(r.name)}</b><span class="tag">${esc(r.instrument)}</span></div>${memberLines(r)}
       ${btn('recruit', r.fameReq > S.fame ? `Needs ${r.fameReq} fame` : 'Invite to band', null, { arg: r.id, off: r.fameReq > S.fame || S.band.length >= D.MAX_BAND || S.gameOver })}</div>`).join('') : '<div class="card">Nobody new this week.</div>'}</div>
     <p class="log">New faces show up each week and in each new city.</p>`;
   }

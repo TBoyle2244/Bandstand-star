@@ -34,11 +34,19 @@
     return s;
   }
 
-  function makeRecruit(s, instrument, fameReq) {
+  function makeRecruit(s, instrument, fameReq, genre) {
     const lvl = 1 + fameReq / 120;
     const stat = () => r1(clamp(lvl + rng(s) * 3, 0, 10));
+    const g = genre || (rng(s) < 0.5 ? s.genre : pick(s, D.GENRES));
     return { id: 'r' + (s.nextId++), name: `${pick(s, D.FIRST_NAMES)} "${pick(s, D.NICKS)}"`,
-      instrument, fameReq, mood: 7, stats: { creativity: stat(), inspiration: stat(), technique: stat(), luck: stat() } };
+      instrument, fameReq, mood: 7, genre: g, gear: clamp(1 + Math.floor(fameReq / 300 + rng(s) * 1.6), 1, 5),
+      cohesion: g === s.genre ? 4 : 3, stats: { creativity: stat(), inspiration: stat(), technique: stat(), luck: stat() } };
+  }
+  // How well a member's specialty fits the band's genre (1 = same genre)
+  const memberFit = (s, m) => D.GENRE_MATCH[s.genre][m.genre || s.genre];
+  const memberGearCost = tier => (D.GEAR.find(g => g.slot === 'instrument' && g.tier === tier + 1) || {}).price;
+  function growCohesion(s, amt) {
+    for (const m of s.band) m.cohesion = r1(clamp((m.cohesion ?? 4) + amt * (memberFit(s, m) >= 1 ? 1 : 0.6), 0, 10));
   }
 
   function refreshPool(s) {
@@ -137,9 +145,10 @@
       const fame = Math.round(s.fame * (i === 0 ? 0.6 + rng(s) * 0.4 : 1 + rng(s) * 1.2) + 20);
       const others = D.INSTRUMENTS.filter(x => x !== s.instrument);
       const size = 2 + Math.floor(rng(s) * 2);
+      const og = pick(s, D.GENRES);
       const members = [];
-      for (let k = 0; k < size; k++) { const m = makeRecruit(s, others[(k + Math.floor(rng(s) * others.length)) % others.length], fame); m.fameReq = 0; members.push(m); }
-      s.bandOffers.push({ id: 'b' + (s.nextId++), name: newBandName(s), genre: pick(s, D.GENRES), fame, minFame: Math.round(fame * 0.5), members });
+      for (let k = 0; k < size; k++) { const m = makeRecruit(s, others[(k + Math.floor(rng(s) * others.length)) % others.length], fame, rng(s) < 0.8 ? og : pick(s, D.GENRES)); m.fameReq = 0; m.cohesion = 3; members.push(m); }
+      s.bandOffers.push({ id: 'b' + (s.nextId++), name: newBandName(s), genre: og, fame, minFame: Math.round(fame * 0.5), members });
     }
   }
   function bandWeekly(s, log) {
@@ -312,13 +321,18 @@
     const hasBand = s.band.length > 0;
     let songScore = set.reduce((a, x) => a + x.quality / 5 * 0.55 + x.player / 10 * 0.25 + (hasBand ? x.band / 10 * 0.2 : 0.05), 0) / set.length;
     songScore *= 0.8 + Math.min(set.length, 5) / 5 * 0.2;
-    const techs = [s.stats.technique, ...s.band.map(b => b.stats.technique)];
+    // Members play best in their own specialty genre
+    const techs = [s.stats.technique, ...s.band.map(b => b.stats.technique * (0.7 + 0.3 * memberFit(s, b)))];
     const tech = techs.reduce((a, b) => a + b, 0) / techs.length;
-    const bandMult = Math.min(1.05, 0.75 + 0.1 * s.band.length);
+    const avgCoh = hasBand ? s.band.reduce((a, b) => a + (b.cohesion ?? 4), 0) / s.band.length : 0;
+    const avgGear = hasBand ? s.band.reduce((a, b) => a + (b.gear ?? 1), 0) / s.band.length : 1;
+    const bandMult = Math.min(1.05, 0.75 + 0.1 * s.band.length) * (hasBand ? (0.85 + avgCoh * 0.025) * (0.9 + (avgGear - 1) * 0.05) : 1);
     const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
     const buff = s.buff && s.buff.until >= s.day ? s.buff.bonus : 0;
-    s.lastPerf = critique(s, set, { tech, fit, buff, hasBand });
+    s.lastPerf = critique(s, set, { tech, fit, buff, hasBand, avgCoh, avgGear });
+    growCohesion(s, 0.15);
+    for (const m of s.band) if (memberFit(s, m) < 0.7) m.mood = r1(clamp(m.mood - 0.1, 0, 10));
     s.lastPracticeDay = s.day; s.lastGigDay = s.day; if (buff) s.buff = null;
     for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
     return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
@@ -342,7 +356,17 @@
     if (k.tech >= 6) add(good, k.tech - 2, 'Sharp technique: the playing was clean and confident.');
     else if (k.tech <= 3.5) add(bad, 7 - k.tech, "Sloppy playing. The technique just isn't there yet.");
     if (k.hasBand) {
-      const coh = set.reduce((a, x) => a + x.band, 0) / set.length;
+      const ranked = [...s.band].sort((a, b) => b.stats.technique - a.stats.technique);
+      const star = ranked[0], weakest = ranked[ranked.length - 1];
+      if (star.stats.technique >= 7) add(good, star.stats.technique - 3, `${star.name} on ${star.instrument.toLowerCase()} stole the show.`);
+      if (weakest.stats.technique <= 3) add(bad, 6.5 - weakest.stats.technique, `${weakest.name}'s ${weakest.instrument.toLowerCase()} playing was shaky.`);
+      const misfit = s.band.find(m => memberFit(s, m) < 0.7);
+      if (misfit) add(bad, 3.2, `${misfit.name} is a ${misfit.genre} player stuck in a ${s.genre} band, and it showed.`);
+      const fitter = s.band.find(m => m.genre === s.genre && m.stats.technique >= 5);
+      if (fitter && !misfit) add(good, 2.2, `${fitter.name} brings real ${s.genre} feel.`);
+      if (k.avgGear <= 1.3) add(bad, 2.4, "The band's gear is held together with tape.");
+      else if (k.avgGear >= 3.5) add(good, 2.6, "The whole band's rig sounded expensive.");
+      const coh = (set.reduce((a, x) => a + x.band, 0) / set.length + k.avgCoh) / 2;
       if (coh >= 6) add(good, coh - 2, 'Great cohesion: the band was locked in together.');
       else if (coh <= 3) add(bad, 6 - coh, 'No cohesion. The band never gelled; they need more rehearsals together.');
     } else add(bad, 2.5, "A solo act can only do so much. This sound needs a full band.");
@@ -419,6 +443,16 @@
       travel: 'The tour decides where you go next.', show: 'You see the headliner every night already.', move: "You can't move apartments from the road.",
       record: 'No studio time while you are on tour.', joinBand: 'Finish the tour before switching bands.', tourAccept: "You're already on a tour." };
     if (s.tour && TOUR_BLOCK[id]) { log.push(TOUR_BLOCK[id]); return done(); }
+    if (id === 'memberGear') {
+      const m = s.band.find(b => b.id === arg);
+      if (!m) { log.push("They're not in the band."); return done(); }
+      if ((m.gear ?? 1) >= 5) { log.push(`${m.name} already has top-shelf gear.`); return done(); }
+      const cost = memberGearCost(m.gear ?? 1);
+      if (s.money < cost) { log.push(`New gear for ${m.name} costs $${cost}.`); return done(); }
+      s.money -= cost; m.gear = (m.gear ?? 1) + 1; m.mood = r1(clamp(m.mood + 1, 0, 10));
+      log.push(`Bought ${m.name} a new ${m.instrument.toLowerCase()} rig (gear ${m.gear}/5). They're thrilled.`);
+      return done();
+    }
     if (id === 'joinBand') {
       const o = (s.bandOffers || []).find(x => x.id === arg);
       if (!o) { log.push('That band found someone else.'); return done(); }
@@ -531,7 +565,7 @@
         if (!song) { log.push('Pick a song to rehearse.'); return done(); }
         const hb = s.city === 'nola' ? home(s).rehearseBonus : 1;
         song.player = r1(clamp(song.player + (1.5 + s.stats.technique * 0.1) * hb, 0, 10));
-        if (s.band.length && s.noBandDay !== s.day) song.band = r1(clamp(song.band + 1.5 * hb, 0, 10));
+        if (s.band.length && s.noBandDay !== s.day) { song.band = r1(clamp(song.band + 1.5 * hb, 0, 10)); growCohesion(s, 0.3); }
         s.lastPracticeDay = s.day;
         if (s.band.length) moodShift(s, s.hygiene <= 0 ? -0.3 : 0.2);
         log.push(`Rehearsed "${song.title}"${s.band.length ? ' with the band' : ''}.`);
@@ -640,11 +674,11 @@
       const s = JSON.parse(json);
       if (!s || s.v !== VERSION || !s.stats || !Array.isArray(s.songs) || !Array.isArray(s.band)) return null;
       const out = { ...DEFAULTS(), ...s };
-      out.band = out.band.map(b => ({ mood: 7, ...b }));
+      out.band = out.band.map(b => ({ mood: 7, genre: out.genre, gear: 1, cohesion: 4, ...b }));
       return out;
     } catch { return null; }
   }
 
-  const API = { charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

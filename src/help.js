@@ -5,6 +5,7 @@
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'Bandmates now have their own technique, gear and cohesion scores and a specialty genre. You can buy them better gear.',
     'The Daily Riff reviews now spell out what was good and what was bad about your show.',
     'This help guide.',
     'The Daily Riff: show reviews and national and New Orleans charts every morning after you play.',
@@ -59,13 +60,15 @@
       'Storms cancel every gig that night. Festival weekends bring 1.5× crowds for 3 nights.',
     ] },
     { title: 'The Daily Riff (newspaper)', body: [
-      'The morning after any show, The Daily Riff runs a review that scores your show out of 10. It names what worked and what didn\'t: specific songs, technique, band cohesion, gear, crowd fit, even if you looked starving.',
+      'The morning after any show, The Daily Riff runs a review that scores your show out of 10. It names what worked and what didn\'t: specific songs, technique, band cohesion, gear, crowd fit, bandmates by name (who stole the show, who was shaky, who is in the wrong genre), even if you looked starving.',
       'It also prints the 10 biggest bands in America and the New Orleans top 5, with your spot and how far you moved.',
       'Rival bands rise and fall every day. Bands you leave stay on the charts.',
       'Re-read today\'s paper from the button at the top of the Today tab.',
     ] },
     { title: 'Your band', body: [
       'Recruit musicians on the Band tab. You can have up to 3 bandmates. Some only join once you have enough fame, and nobody joins if you stink. New faces show up every week and in every city.',
+      'Every bandmate has four things that shape your shows. Technique: how well they play. Gear (1–5): their instrument rig; buy them upgrades on the Band tab, and it cheers them up. Cohesion (0–10): how well they gel with you; it grows each time you rehearse or gig together, faster for players in their own genre. Specialty genre: members play best in their own genre. In a far-off genre their technique counts for less, and they slowly get unhappy.',
+      'Recruits show all of this before you invite them, with a colored tag for how well their genre fits your band.',
       'Every bandmate has a mood. Good gigs, rehearsing together, finishing tours and paying them when they ask for a bonus make them happier. Bad gigs, more than 5 days without a gig, missed rent, refusing a bonus and firing someone make them unhappier.',
       'Each rent day, unhappy members may leave for other bands. Very skilled members may also leave if your band is too small-time for them.',
       'If you have 2 or more bandmates and the average mood gets very low, they vote you out. You keep your songs but lose the band, 10% of your fame and all band rehearsal progress.',

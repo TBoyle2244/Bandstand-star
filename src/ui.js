@@ -13,7 +13,7 @@
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -299,15 +299,28 @@
     const col = m >= 6 ? 'var(--moss)' : m >= 4 ? 'var(--lamp)' : 'var(--bad)';
     return `<div class="row meter" style="margin-top:6px"><span>Mood: ${moodWord(m)}</span><span style="flex:0 0 40%;height:9px;background:#0c0814;border:2px solid var(--edge)"><b style="display:block;height:100%;width:${m * 10}%;background:${col}"></b></span></div>`;
   }
+  function scoreBar(label, v, max, col) {
+    return `<div class="row meter"><span>${label}</span><span style="display:flex;align-items:center;gap:6px;flex:0 0 55%"><span style="flex:1;height:9px;background:#0c0814;border:2px solid var(--edge)"><b style="display:block;height:100%;width:${v / max * 100}%;background:${col}"></b></span><span style="width:34px;text-align:right">${v}${max === 5 ? '/5' : ''}</span></span></div>`;
+  }
+  function memberLines(m) {
+    const fit = E.memberFit(S, m);
+    const g = m.gear ?? 1, coh = m.cohesion ?? 4;
+    return `<div style="margin:6px 0 2px"><span class="tag" style="border-color:${fit >= 1 ? 'var(--moss)' : fit >= 0.8 ? 'var(--lamp)' : 'var(--bad)'};color:${fit >= 1 ? 'var(--moss)' : fit >= 0.8 ? 'var(--lamp)' : 'var(--bad)'}">${esc(m.genre || S.genre)} specialist${fit >= 1 ? '' : fit >= 0.8 ? ' · close fit' : ' · poor fit'}</span></div>
+      ${scoreBar('Technique', m.stats.technique, 10, 'var(--neon)')}
+      ${scoreBar('Gear', g, 5, 'var(--lamp)')}
+      ${scoreBar('Cohesion', coh, 10, 'var(--moss)')}
+      <div class="meter" style="margin-top:2px">Creativity ${m.stats.creativity} · Luck ${m.stats.luck}</div>`;
+  }
   function bandTab() {
     const pool = E.recruitPool(S), avg = E.bandMood(S);
     const offers = S.bandOffers || [];
     return `<h2>${S.bandName ? esc(S.bandName) : 'Solo'} · ${S.band.length + 1} of ${D.MAX_BAND + 1}</h2><div class="list">
       ${S.band.length >= 2 && avg < 4 ? `<div class="warn" style="margin:0">The band is unhappy (${moodWord(avg)}). If the mood stays this low they'll vote you out at the end of the week. Play good gigs, rehearse together, or pay up when they ask.</div>` : ''}
       <div class="card"><div class="row"><b>${esc(S.name)}</b><span class="tag">${esc(S.instrument)} · you</span></div>${statLines(S.stats)}</div>
-      ${S.band.map(b => `<div class="card"><div class="row"><b>${esc(b.name)}</b><span class="tag">${esc(b.instrument)}</span></div>${statLines(b.stats)}${moodLine(b.mood ?? 7)}
-        ${btn('fire', 'Let go', 'The others get nervous', { arg: b.id })}</div>`).join('')}
-      <p class="muted">${S.band.length ? 'Bandmates boost every gig and take an equal cut. Good gigs, tours and rehearsals keep them happy. Long gaps without gigs, missed rent and bad shows wear them down. Unhappy or outgrown members leave for other bands.' : S.kickedOut ? 'You got voted out of your last band. Recruit new players below, or join another band.' : 'Playing solo caps your shows. Recruit some players below.'}</p>
+      ${S.band.map(b => { const g = b.gear ?? 1, cost = E.memberGearCost(g); return `<div class="card"><div class="row"><b>${esc(b.name)}</b><span class="tag">${esc(b.instrument)}</span></div>${memberLines(b)}${moodLine(b.mood ?? 7)}
+        <div class="grid" style="padding:0;margin-top:8px">${btn('memberGear', g >= 5 ? 'Top gear' : 'Upgrade gear', g >= 5 ? 'Nothing better to buy' : `${money(cost)} · gear ${g + 1}/5`, { arg: b.id, off: g >= 5 || S.money < cost || S.gameOver })}
+        ${btn('fire', 'Let go', 'The others get nervous', { arg: b.id })}</div></div>`; }).join('')}
+      <p class="muted">${S.band.length ? 'Each bandmate has a technique, gear and cohesion score and a specialty genre. Members play best in their own genre, cohesion grows as you rehearse and gig together, and you can buy them better gear. Bandmates take an equal cut. Good gigs, tours and rehearsals keep them happy. Long gaps without gigs, missed rent and bad shows wear them down. Unhappy or outgrown members leave for other bands.' : S.kickedOut ? 'You got voted out of your last band. Recruit new players below, or join another band.' : 'Playing solo caps your shows. Recruit some players below.'}</p>
     </div>
     <h2>Bands looking for ${/^[AEIOU]/.test(S.instrument) ? 'an' : 'a'} ${esc(S.instrument.toLowerCase())} player</h2><div class="list">${offers.length ? offers.map(o => `
       <div class="card"><div class="row"><b>${esc(o.name)}</b><span class="tag">${esc(o.genre)} · ${o.fame} fame</span></div>
@@ -315,7 +328,7 @@
       <p class="meter" style="margin:0 0 8px">Joining means leaving ${S.band.length ? esc(S.bandName || 'your band') : 'solo life'} behind${o.genre !== S.genre ? `, switching to ${esc(o.genre)}` : ''}, and +${Math.round(o.fame * 0.25)} fame from their fans. You keep your songs.</p>
       <button data-join="${o.id}" ${S.fame < o.minFame || S.tour || S.gameOver ? 'disabled' : ''}>${S.fame < o.minFame ? `Needs ${o.minFame} fame` : S.tour ? 'Finish your tour first' : 'Join this band'}</button></div>`).join('') : '<div class="card meter">Other bands start asking about you once you have some fame. Offers change every week.</div>'}</div>
     <h2>Musicians in ${esc(city().name)}</h2><div class="list">${pool.length ? pool.map(r => `
-      <div class="card"><div class="row"><b>${esc(r.name)}</b><span class="tag">${esc(r.instrument)}</span></div>${statLines(r.stats)}
+      <div class="card"><div class="row"><b>${esc(r.name)}</b><span class="tag">${esc(r.instrument)}</span></div>${memberLines(r)}
       ${btn('recruit', r.fameReq > S.fame ? `Needs ${r.fameReq} fame` : 'Invite to band', null, { arg: r.id, off: r.fameReq > S.fame || S.band.length >= D.MAX_BAND || S.gameOver })}</div>`).join('') : '<div class="card">Nobody new this week.</div>'}</div>
     <p class="log">New faces show up each week and in each new city.</p>`;
   }
