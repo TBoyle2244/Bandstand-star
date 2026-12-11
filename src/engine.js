@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -442,6 +442,7 @@
       if (!s.gameOver) freshnessWeekly(s, log);
     }
     if ((s.day - 1) % YR() === 0) newYear(s, log);
+    if (!s.fullTime && (s.fame >= D.FULL_TIME_FAME || s.label)) { s.fullTime = true; log.push('🎉 The music pays the bills now. You quit your day job for good.'); }
     if (s.band.length && s.day - s.lastGigDay > 5 && !s.tour) moodShift(s, -0.15);
     // Skills get rusty after 3 days with no practice, rehearsal or gig
     if (s.day - s.lastPracticeDay > 3 && s.stats.technique > 1) {
@@ -790,6 +791,7 @@
 
     switch (id) {
       case 'work': {
+        if (s.fullTime) { log.push("You're a full-time musician now. No more day jobs."); return done(); }
         if (s.workedDay === s.day) { log.push('Your manager only gives you one shift a day.'); return done(); }
         s.workedDay = s.day;
         const perf = Number(arg); const mult = arg === undefined || !Number.isFinite(perf) ? 1 : 0.5 + clamp(perf, 0, 1) * 0.9;
@@ -932,6 +934,76 @@
     log.push(`${r.name} (${r.instrument}) joined the band! They take an equal cut of gig pay.`);
   }
 
+  // ---- fast-forward: play your usual routine until something needs you
+  const MEALS = ['groceries', 'poboy', 'redbeans'];
+  function autoEat(s, run) {
+    if (s.hunger < 5) for (const id of MEALS) { const f = D.GROCERIES.find(x => x.id === id); if (s.money >= f.price + (id === 'groceries' ? 150 : 0)) { s = run('buy', id); break; } }
+    if (s.hygiene < 4 && (s.city === 'nola' || s.money > 100)) s = run('shower');
+    return s;
+  }
+  function autoDay(s, mode, run) {
+    s = autoEat(s, run);
+    const weakest = () => [...s.songs].sort((a, b) => (a.player + a.band) - (b.player + b.band))[0];
+    let guard = 0;
+    while (s.slot < 2 && guard++ < 4) {
+      const reserve = s.tour || mode === 'routine' ? 4 : 0;
+      const can = c => s.energy - c >= reserve || (s.energy >= c && mode === 'rest');
+      const before = s.slot;
+      if (mode === 'rest') s = run('listen');
+      else if (!s.tour && !s.retired && !s.fullTime && s.workedDay !== s.day && s.money < E_rentOf(s) * 2 && can(3)) s = run('work');
+      else if ((s.songs.length < 5 || s.stats.inspiration >= 4 || s.day - (s.lastSongDay || 0) > 14) && can(3)) s = run('write');
+      else if (s.songs.length && can(2)) s = run('rehearse', weakest().id);
+      else if (can(2)) s = run('practice');
+      else s = run('listen');
+      if (s.slot === before) break;
+      s = autoEat(s, run);
+    }
+    if (s.slot <= 2 && mode !== 'rest') {
+      while (s.slot < 2) { const b = s.slot; s = run('listen'); if (s.slot === b) break; }
+      if (s.slot === 2) {
+        if (s.tour) s = run('tourShow');
+        else if (!s.retired && s.songs.length && s.energy >= 4) {
+          const v = D.VENUES.filter(x => x.city === s.city && x.minFame <= s.fame).pop();
+          if (v) s = run('gig', v.id);
+        }
+      }
+    }
+    s = autoEat(s, run);
+    return run('sleep');
+  }
+  const E_rentOf = s => home(s).rent;
+  function autoRun(state, opts) {
+    const mode = opts.mode === 'rest' ? 'rest' : 'routine';
+    const maxDays = clamp(Math.floor(opts.days || 7), 1, 56);
+    let s = state; const all = [];
+    const run = (id, arg) => { const r = doAction(s, id, arg); all.push(...r.log); s = r.state; return s; };
+    const start = { day: s.day, money: s.money, fame: s.fame, eu: s.fameEU || 0, gigs: s.gigs };
+    let stop = '';
+    for (let d = 0; d < maxDays; d++) {
+      if (s.gameOver) { stop = 'Game over.'; break; }
+      if (s.event) { stop = 'Something happened that needs your decision.'; break; }
+      const pre = { band: s.band.length, kicked: s.kickedOut, tour: !!s.tour, labels: (s.labelOffers || []).length, goals: Object.keys(s.goals || {}).length, retired: s.retired, sick: s.sickDays, hof: s.hallOfFame };
+      s = autoDay(s, mode, run);
+      s.paperUnread = false;
+      if (opts.untilTourEnds && !s.tour) { stop = 'The tour is over.'; break; }
+      if (s.gameOver) { stop = 'Game over.'; break; }
+      if (s.event) { stop = 'Something happened that needs your decision.'; break; }
+      if (s.kickedOut > pre.kicked) { stop = 'The band voted you out.'; break; }
+      if (s.band.length < pre.band) { stop = 'Someone left the band.'; break; }
+      if (pre.tour && !s.tour) { stop = 'The tour is over.'; break; }
+      if ((s.labelOffers || []).length > pre.labels) { stop = 'A record label called.'; break; }
+      if (Object.keys(s.goals || {}).length > pre.goals || (s.hallOfFame && !pre.hof)) { stop = 'You reached a career goal!'; break; }
+      if (s.retired && !pre.retired) { stop = 'The band retired.'; break; }
+      if (s.sickDays > pre.sick) { stop = 'You got sick.'; break; }
+      if (s.evictionWarning) { stop = "You couldn't make rent."; break; }
+      if (s.hunger <= 1 && s.money < 6) { stop = "You're out of money for food."; break; }
+    }
+    const keep = /🏆|🎉|📞|🖋️|👋|💔|🎩|🌅|🎆|🚐|🏁|🎟️|🇺🇸|🇪🇺|🌍|🤒|⚠️|📉|💿|Eviction|kicked|cancelled|left to join|left the band|joined|stranded|lost \$/;
+    const highlights = all.filter(t => keep.test(t)).slice(-10);
+    if (all.some(t => /No shirts left/.test(t))) highlights.push('👕 You ran out of T-shirts. Print more on the Band tab.');
+    return { state: s, log: all, summary: { days: s.day - start.day, money: Math.round(s.money - start.money), fame: r1(s.fame - start.fame), eu: r1((s.fameEU || 0) - start.eu), shows: s.gigs - start.gigs, stop: stop || `${s.day - start.day} days went by.`, highlights } };
+  }
+
   function loadGame(json) {
     try {
       const s = JSON.parse(json);
@@ -942,6 +1014,6 @@
     } catch { return null; }
   }
 
-  const API = { estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

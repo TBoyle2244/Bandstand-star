@@ -356,13 +356,17 @@ const EURO_A = ['Fjordlys', 'Les Fantômes', 'Velvet Tram', 'Kaiserhof', 'Blue C
 const EURO_B = ['Collective', 'Orchestra', 'Brigade', 'Society', 'Express', 'Kids', 'Engine', 'Club', 'Machine', 'Choir'];
 Object.assign(DATA, { EURO_A, EURO_B });
 
+// ---- v1.7: full-time musicians and fast-forward
+const FULL_TIME_FAME = 200;   // at this fame (or with a record deal) you quit your day job for good
+Object.assign(DATA, { FULL_TIME_FAME });
+
 ;
 // Bandstand Star — game engine. Pure logic, no DOM.
 (function (root) {
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -801,6 +805,7 @@ Object.assign(DATA, { EURO_A, EURO_B });
       if (!s.gameOver) freshnessWeekly(s, log);
     }
     if ((s.day - 1) % YR() === 0) newYear(s, log);
+    if (!s.fullTime && (s.fame >= D.FULL_TIME_FAME || s.label)) { s.fullTime = true; log.push('🎉 The music pays the bills now. You quit your day job for good.'); }
     if (s.band.length && s.day - s.lastGigDay > 5 && !s.tour) moodShift(s, -0.15);
     // Skills get rusty after 3 days with no practice, rehearsal or gig
     if (s.day - s.lastPracticeDay > 3 && s.stats.technique > 1) {
@@ -1149,6 +1154,7 @@ Object.assign(DATA, { EURO_A, EURO_B });
 
     switch (id) {
       case 'work': {
+        if (s.fullTime) { log.push("You're a full-time musician now. No more day jobs."); return done(); }
         if (s.workedDay === s.day) { log.push('Your manager only gives you one shift a day.'); return done(); }
         s.workedDay = s.day;
         const perf = Number(arg); const mult = arg === undefined || !Number.isFinite(perf) ? 1 : 0.5 + clamp(perf, 0, 1) * 0.9;
@@ -1291,6 +1297,76 @@ Object.assign(DATA, { EURO_A, EURO_B });
     log.push(`${r.name} (${r.instrument}) joined the band! They take an equal cut of gig pay.`);
   }
 
+  // ---- fast-forward: play your usual routine until something needs you
+  const MEALS = ['groceries', 'poboy', 'redbeans'];
+  function autoEat(s, run) {
+    if (s.hunger < 5) for (const id of MEALS) { const f = D.GROCERIES.find(x => x.id === id); if (s.money >= f.price + (id === 'groceries' ? 150 : 0)) { s = run('buy', id); break; } }
+    if (s.hygiene < 4 && (s.city === 'nola' || s.money > 100)) s = run('shower');
+    return s;
+  }
+  function autoDay(s, mode, run) {
+    s = autoEat(s, run);
+    const weakest = () => [...s.songs].sort((a, b) => (a.player + a.band) - (b.player + b.band))[0];
+    let guard = 0;
+    while (s.slot < 2 && guard++ < 4) {
+      const reserve = s.tour || mode === 'routine' ? 4 : 0;
+      const can = c => s.energy - c >= reserve || (s.energy >= c && mode === 'rest');
+      const before = s.slot;
+      if (mode === 'rest') s = run('listen');
+      else if (!s.tour && !s.retired && !s.fullTime && s.workedDay !== s.day && s.money < E_rentOf(s) * 2 && can(3)) s = run('work');
+      else if ((s.songs.length < 5 || s.stats.inspiration >= 4 || s.day - (s.lastSongDay || 0) > 14) && can(3)) s = run('write');
+      else if (s.songs.length && can(2)) s = run('rehearse', weakest().id);
+      else if (can(2)) s = run('practice');
+      else s = run('listen');
+      if (s.slot === before) break;
+      s = autoEat(s, run);
+    }
+    if (s.slot <= 2 && mode !== 'rest') {
+      while (s.slot < 2) { const b = s.slot; s = run('listen'); if (s.slot === b) break; }
+      if (s.slot === 2) {
+        if (s.tour) s = run('tourShow');
+        else if (!s.retired && s.songs.length && s.energy >= 4) {
+          const v = D.VENUES.filter(x => x.city === s.city && x.minFame <= s.fame).pop();
+          if (v) s = run('gig', v.id);
+        }
+      }
+    }
+    s = autoEat(s, run);
+    return run('sleep');
+  }
+  const E_rentOf = s => home(s).rent;
+  function autoRun(state, opts) {
+    const mode = opts.mode === 'rest' ? 'rest' : 'routine';
+    const maxDays = clamp(Math.floor(opts.days || 7), 1, 56);
+    let s = state; const all = [];
+    const run = (id, arg) => { const r = doAction(s, id, arg); all.push(...r.log); s = r.state; return s; };
+    const start = { day: s.day, money: s.money, fame: s.fame, eu: s.fameEU || 0, gigs: s.gigs };
+    let stop = '';
+    for (let d = 0; d < maxDays; d++) {
+      if (s.gameOver) { stop = 'Game over.'; break; }
+      if (s.event) { stop = 'Something happened that needs your decision.'; break; }
+      const pre = { band: s.band.length, kicked: s.kickedOut, tour: !!s.tour, labels: (s.labelOffers || []).length, goals: Object.keys(s.goals || {}).length, retired: s.retired, sick: s.sickDays, hof: s.hallOfFame };
+      s = autoDay(s, mode, run);
+      s.paperUnread = false;
+      if (opts.untilTourEnds && !s.tour) { stop = 'The tour is over.'; break; }
+      if (s.gameOver) { stop = 'Game over.'; break; }
+      if (s.event) { stop = 'Something happened that needs your decision.'; break; }
+      if (s.kickedOut > pre.kicked) { stop = 'The band voted you out.'; break; }
+      if (s.band.length < pre.band) { stop = 'Someone left the band.'; break; }
+      if (pre.tour && !s.tour) { stop = 'The tour is over.'; break; }
+      if ((s.labelOffers || []).length > pre.labels) { stop = 'A record label called.'; break; }
+      if (Object.keys(s.goals || {}).length > pre.goals || (s.hallOfFame && !pre.hof)) { stop = 'You reached a career goal!'; break; }
+      if (s.retired && !pre.retired) { stop = 'The band retired.'; break; }
+      if (s.sickDays > pre.sick) { stop = 'You got sick.'; break; }
+      if (s.evictionWarning) { stop = "You couldn't make rent."; break; }
+      if (s.hunger <= 1 && s.money < 6) { stop = "You're out of money for food."; break; }
+    }
+    const keep = /🏆|🎉|📞|🖋️|👋|💔|🎩|🌅|🎆|🚐|🏁|🎟️|🇺🇸|🇪🇺|🌍|🤒|⚠️|📉|💿|Eviction|kicked|cancelled|left to join|left the band|joined|stranded|lost \$/;
+    const highlights = all.filter(t => keep.test(t)).slice(-10);
+    if (all.some(t => /No shirts left/.test(t))) highlights.push('👕 You ran out of T-shirts. Print more on the Band tab.');
+    return { state: s, log: all, summary: { days: s.day - start.day, money: Math.round(s.money - start.money), fame: r1(s.fame - start.fame), eu: r1((s.fameEU || 0) - start.eu), shows: s.gigs - start.gigs, stop: stop || `${s.day - start.day} days went by.`, highlights } };
+  }
+
   function loadGame(json) {
     try {
       const s = JSON.parse(json);
@@ -1301,7 +1377,7 @@ Object.assign(DATA, { EURO_A, EURO_B });
     } catch { return null; }
   }
 
-  const API = { estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1313,6 +1389,8 @@ Object.assign(DATA, { EURO_A, EURO_B });
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'Fast-forward: run your week, play out a whole tour, or take time off in one tap. It stops when something needs you.',
+    'Once you hit 200 fame or sign a record deal, you quit your day job for good.',
     'Careers that last a lifetime: years and ages, rest breaks for older players, retirement at 65 or after 40 years, and legend shows after that.',
     'Fame fades if you stop putting out new music, and the band revolts over bad reviews, money losses and falling chart spots.',
     'Book your own headline tours: bars, clubs, theaters, outdoor amphitheaters, arenas, stadiums or a touring festival, with a hired opening band.',
@@ -1345,6 +1423,13 @@ Object.assign(DATA, { EURO_A, EURO_B });
       'Nobody stays on top forever. Once you have 50+ fame, going more than 3 weeks without writing a new song makes fame slip every rent day. At 300+ fame, going more than 8 weeks (2 years) without a new album does too.',
       'Rival bands rise and fall, the biggest ones slowly fade, and new young bands break into the charts every year.',
     ] },
+    { title: 'Fast-forward', body: [
+      'The Fast-forward buttons on the Today tab play your usual routine for you so a 40-year career doesn\'t take forever.',
+      'Run my week: 7 days of eating, showering, writing when inspired, rehearsing your weakest songs, working a shift if money is tight, and playing the biggest gig you can book each night.',
+      'Play out the tour: plays every remaining tour show. Take time off: rest days with records and no shows (a week, or a whole year of 4 weeks). Good for rest breaks and retirement.',
+      'Fast-forward stops early when something needs you: an event choice, a bandmate leaving, getting voted out, a label calling, the tour ending, a career goal, getting sick, missing rent, or running out of food money. Then you get a summary.',
+      'It never plays minigames or makes big decisions for you. Buying gear, booking tours, signing deals and recording albums are still up to you.',
+    ] },
     { title: 'Days, time and energy', body: [
       'Every day has three parts: Morning, Afternoon and Night. Most actions use up one part of the day.',
       'Energy (0–10) refills when you sleep. Costs: work 3, write 3, play a gig 4, opening set on tour 3, rehearse 2, practice 2, see a show 1, travel 1, listen to records 0.',
@@ -1366,6 +1451,7 @@ Object.assign(DATA, { EURO_A, EURO_B });
     ] },
     { title: 'Day jobs', body: [
       'Work a shift pays rent while you build up. It pays $45 in the morning or afternoon and $60 at night. You only get one shift a day, and none while you\'re on tour.',
+      'Once you reach 200 fame or sign with a record label, you quit your day job for good. You\'re a full-time musician.',
       'Quick shift: normal pay, no game.',
       'Bar Rush (10 seconds): tap the glasses before they hit the floor. Spills cost you.',
       'Record Store Sort (12 seconds): tap the genre bin that matches the label. Ignore the record\'s color; it\'s there to trick you. Wrong bins count double against you.',
@@ -1822,6 +1908,10 @@ Object.assign(DATA, { EURO_A, EURO_B });
       if (a === 'goto') { tab = arg; pending = b.dataset.pending || null; render(); window.scrollTo(0, 0); return; }
       if (a === 'new') return confirmNew();
       if (a === 'jobs') return jobPicker();
+      if (a === 'ffWeek') return fastForward({ days: 7 });
+      if (a === 'ffTour') return fastForward({ days: 20, untilTourEnds: true });
+      if (a === 'ffRest') return fastForward({ days: S.retired ? 28 : 7, mode: 'rest' });
+      if (a === 'ffYear') return fastForward({ days: 28, mode: 'rest' });
       act(a, arg);
     });
     app.querySelectorAll('[data-join]').forEach(b => b.onclick = () => confirmJoin(b.dataset.join));
@@ -1830,7 +1920,8 @@ Object.assign(DATA, { EURO_A, EURO_B });
     const hb = $('helpBtn'); if (hb) hb.onclick = helpModal;
     const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
     const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
-    if (S.event) eventModal();
+    if (ffOpen) {}
+    else if (S.event) eventModal();
     else if (S.paperUnread && S.paper) paperModal();
     const rp = $('readPaper'); if (rp) rp.onclick = () => paperModal();
     const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
@@ -1840,6 +1931,27 @@ Object.assign(DATA, { EURO_A, EURO_B });
   function btn(act, label, sub, opts = {}) {
     return `<button data-act="${act}" ${opts.arg ? `data-arg="${esc(opts.arg)}"` : ''} ${opts.pending ? `data-pending="${opts.pending}"` : ''}
       class="${opts.cls || ''}" ${opts.off ? 'disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+  }
+
+  let ffOpen = false;
+  function fastForward(opts) {
+    ffOpen = true;
+    const r = E.autoRun(S, opts);
+    S = r.state; save(); A.sfx('sleep');
+    const sm = r.summary, sign = n => (n >= 0 ? '+' : '−');
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card" style="max-height:88vh;overflow:auto"><h3>⏩ ${sm.days} day${sm.days === 1 ? '' : 's'} later</h3>
+      <p style="margin:0 0 8px"><b>${esc(sm.stop)}</b></p>
+      <div class="row meter" style="padding:3px 0"><span>Money</span><b style="color:${sm.money >= 0 ? 'var(--moss)' : 'var(--bad)'}">${sign(sm.money)}$${Math.abs(sm.money).toLocaleString()}</b></div>
+      <div class="row meter" style="padding:3px 0"><span>Fame</span><b style="color:var(--ink)">${sign(sm.fame)}${Math.abs(sm.fame)}</b></div>
+      ${S.hallOfFame ? `<div class="row meter" style="padding:3px 0"><span>Fame in Europe</span><b style="color:var(--ink)">${sign(sm.eu)}${Math.abs(sm.eu)}</b></div>` : ''}
+      <div class="row meter" style="padding:3px 0"><span>Shows played</span><b style="color:var(--ink)">${sm.shows}</b></div>
+      ${sm.highlights.length ? `<p class="meter" style="margin:10px 0 4px">What happened</p>${sm.highlights.map(t => `<p style="margin:0 0 6px;font-size:13px;border-left:3px solid var(--edge);padding-left:8px">${esc(t)}</p>`).join('')}` : ''}
+      <div class="grid" style="padding:0;margin-top:10px">${S.paper && S.paper.day === S.day ? '<button id="ffPaper">📰 Latest paper</button>' : '<span></span>'}<button class="gold" id="ffOk" style="text-align:center">OK</button></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector('#ffOk').onclick = () => { m.remove(); ffOpen = false; render(); };
+    const fp = m.querySelector('#ffPaper'); if (fp) fp.onclick = () => { m.remove(); ffOpen = false; render(); paperModal(); };
+    render();
   }
 
   function goalsCard() {
@@ -1882,8 +1994,13 @@ Object.assign(DATA, { EURO_A, EURO_B });
     const tourOff = !!T || S.retired;
     const paperBtn = S.paper && S.paper.day === S.day ? `<div class="list" style="margin-top:12px"><button id="readPaper" class="gold">📰 Read today's Daily Riff<small>Last night: ${S.paper.score10}/10 · #${S.paper.usRank} in the U.S. · #${S.paper.nolaRank} in New Orleans</small></button></div>` : '';
     const legendBox = S.retired ? `<div class="list" style="margin-top:12px">${btn('legendShow', '🌟 Play a legend show', night ? `Stadium in ${esc(city().name)} · 4 energy` : 'At night · up to 4 a year', { cls: night ? 'hot' : 'gold', off: off || !night || e < 4 || (S.legendYear === E.year(S) && S.legendShows >= D.LEGEND_SHOWS_PER_YEAR) })}</div>` : '';
-    return `${tourBox}${legendBox}${paperBtn}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
-      ${btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
+    const ff = S.gameOver ? '' : `<h2>Fast-forward</h2><div class="grid">
+      ${T ? btn('ffTour', '⏩ Play out the tour', `${T.days - T.dayIndex} shows left`, { cls: 'gold', off: !!S.event }) : btn('ffWeek', '⏩ Run my week', 'Plays your routine for 7 days', { cls: 'gold', off: !!S.event })}
+      ${T ? btn('ffWeek', '⏩ Next 7 days', 'Keep touring', { off: !!S.event }) : btn('ffRest', '🛋️ Take time off', S.retired ? 'Skip ahead a year' : 'Rest for a week', { off: !!S.event })}
+      ${!T && !S.retired ? btn('ffYear', '📅 Take a year off', '4 weeks, no shows', { off: !!S.event }) : ''}
+    </div>`;
+    return `${tourBox}${legendBox}${paperBtn}${ff}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
+      ${S.fullTime ? btn('jobs', 'Day job', 'You quit: full-time musician', { off: true }) : btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
       ${btn('practice', 'Practice', '+technique, smoother songs · 2 energy', { off: off || late || e < 2 })}

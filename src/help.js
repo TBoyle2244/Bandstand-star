@@ -5,6 +5,8 @@
   const UPDATED = 'December 10, 2026';
 
   const WHATS_NEW = [
+    'Fast-forward: run your week, play out a whole tour, or take time off in one tap. It stops when something needs you.',
+    'Once you hit 200 fame or sign a record deal, you quit your day job for good.',
     'Careers that last a lifetime: years and ages, rest breaks for older players, retirement at 65 or after 40 years, and legend shows after that.',
     'Fame fades if you stop putting out new music, and the band revolts over bad reviews, money losses and falling chart spots.',
     'Book your own headline tours: bars, clubs, theaters, outdoor amphitheaters, arenas, stadiums or a touring festival, with a hired opening band.',
@@ -37,6 +39,13 @@
       'Nobody stays on top forever. Once you have 50+ fame, going more than 3 weeks without writing a new song makes fame slip every rent day. At 300+ fame, going more than 8 weeks (2 years) without a new album does too.',
       'Rival bands rise and fall, the biggest ones slowly fade, and new young bands break into the charts every year.',
     ] },
+    { title: 'Fast-forward', body: [
+      'The Fast-forward buttons on the Today tab play your usual routine for you so a 40-year career doesn\'t take forever.',
+      'Run my week: 7 days of eating, showering, writing when inspired, rehearsing your weakest songs, working a shift if money is tight, and playing the biggest gig you can book each night.',
+      'Play out the tour: plays every remaining tour show. Take time off: rest days with records and no shows (a week, or a whole year of 4 weeks). Good for rest breaks and retirement.',
+      'Fast-forward stops early when something needs you: an event choice, a bandmate leaving, getting voted out, a label calling, the tour ending, a career goal, getting sick, missing rent, or running out of food money. Then you get a summary.',
+      'It never plays minigames or makes big decisions for you. Buying gear, booking tours, signing deals and recording albums are still up to you.',
+    ] },
     { title: 'Days, time and energy', body: [
       'Every day has three parts: Morning, Afternoon and Night. Most actions use up one part of the day.',
       'Energy (0–10) refills when you sleep. Costs: work 3, write 3, play a gig 4, opening set on tour 3, rehearse 2, practice 2, see a show 1, travel 1, listen to records 0.',
@@ -58,6 +67,7 @@
     ] },
     { title: 'Day jobs', body: [
       'Work a shift pays rent while you build up. It pays $45 in the morning or afternoon and $60 at night. You only get one shift a day, and none while you\'re on tour.',
+      'Once you reach 200 fame or sign with a record label, you quit your day job for good. You\'re a full-time musician.',
       'Quick shift: normal pay, no game.',
       'Bar Rush (10 seconds): tap the glasses before they hit the floor. Spills cost you.',
       'Record Store Sort (12 seconds): tap the genre bin that matches the label. Ignore the record\'s color; it\'s there to trick you. Wrong bins count double against you.',

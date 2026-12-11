@@ -228,6 +228,10 @@
       if (a === 'goto') { tab = arg; pending = b.dataset.pending || null; render(); window.scrollTo(0, 0); return; }
       if (a === 'new') return confirmNew();
       if (a === 'jobs') return jobPicker();
+      if (a === 'ffWeek') return fastForward({ days: 7 });
+      if (a === 'ffTour') return fastForward({ days: 20, untilTourEnds: true });
+      if (a === 'ffRest') return fastForward({ days: S.retired ? 28 : 7, mode: 'rest' });
+      if (a === 'ffYear') return fastForward({ days: 28, mode: 'rest' });
       act(a, arg);
     });
     app.querySelectorAll('[data-join]').forEach(b => b.onclick = () => confirmJoin(b.dataset.join));
@@ -236,7 +240,8 @@
     const hb = $('helpBtn'); if (hb) hb.onclick = helpModal;
     const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
     const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
-    if (S.event) eventModal();
+    if (ffOpen) {}
+    else if (S.event) eventModal();
     else if (S.paperUnread && S.paper) paperModal();
     const rp = $('readPaper'); if (rp) rp.onclick = () => paperModal();
     const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
@@ -246,6 +251,27 @@
   function btn(act, label, sub, opts = {}) {
     return `<button data-act="${act}" ${opts.arg ? `data-arg="${esc(opts.arg)}"` : ''} ${opts.pending ? `data-pending="${opts.pending}"` : ''}
       class="${opts.cls || ''}" ${opts.off ? 'disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+  }
+
+  let ffOpen = false;
+  function fastForward(opts) {
+    ffOpen = true;
+    const r = E.autoRun(S, opts);
+    S = r.state; save(); A.sfx('sleep');
+    const sm = r.summary, sign = n => (n >= 0 ? '+' : '−');
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card" style="max-height:88vh;overflow:auto"><h3>⏩ ${sm.days} day${sm.days === 1 ? '' : 's'} later</h3>
+      <p style="margin:0 0 8px"><b>${esc(sm.stop)}</b></p>
+      <div class="row meter" style="padding:3px 0"><span>Money</span><b style="color:${sm.money >= 0 ? 'var(--moss)' : 'var(--bad)'}">${sign(sm.money)}$${Math.abs(sm.money).toLocaleString()}</b></div>
+      <div class="row meter" style="padding:3px 0"><span>Fame</span><b style="color:var(--ink)">${sign(sm.fame)}${Math.abs(sm.fame)}</b></div>
+      ${S.hallOfFame ? `<div class="row meter" style="padding:3px 0"><span>Fame in Europe</span><b style="color:var(--ink)">${sign(sm.eu)}${Math.abs(sm.eu)}</b></div>` : ''}
+      <div class="row meter" style="padding:3px 0"><span>Shows played</span><b style="color:var(--ink)">${sm.shows}</b></div>
+      ${sm.highlights.length ? `<p class="meter" style="margin:10px 0 4px">What happened</p>${sm.highlights.map(t => `<p style="margin:0 0 6px;font-size:13px;border-left:3px solid var(--edge);padding-left:8px">${esc(t)}</p>`).join('')}` : ''}
+      <div class="grid" style="padding:0;margin-top:10px">${S.paper && S.paper.day === S.day ? '<button id="ffPaper">📰 Latest paper</button>' : '<span></span>'}<button class="gold" id="ffOk" style="text-align:center">OK</button></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector('#ffOk').onclick = () => { m.remove(); ffOpen = false; render(); };
+    const fp = m.querySelector('#ffPaper'); if (fp) fp.onclick = () => { m.remove(); ffOpen = false; render(); paperModal(); };
+    render();
   }
 
   function goalsCard() {
@@ -288,8 +314,13 @@
     const tourOff = !!T || S.retired;
     const paperBtn = S.paper && S.paper.day === S.day ? `<div class="list" style="margin-top:12px"><button id="readPaper" class="gold">📰 Read today's Daily Riff<small>Last night: ${S.paper.score10}/10 · #${S.paper.usRank} in the U.S. · #${S.paper.nolaRank} in New Orleans</small></button></div>` : '';
     const legendBox = S.retired ? `<div class="list" style="margin-top:12px">${btn('legendShow', '🌟 Play a legend show', night ? `Stadium in ${esc(city().name)} · 4 energy` : 'At night · up to 4 a year', { cls: night ? 'hot' : 'gold', off: off || !night || e < 4 || (S.legendYear === E.year(S) && S.legendShows >= D.LEGEND_SHOWS_PER_YEAR) })}</div>` : '';
-    return `${tourBox}${legendBox}${paperBtn}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
-      ${btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
+    const ff = S.gameOver ? '' : `<h2>Fast-forward</h2><div class="grid">
+      ${T ? btn('ffTour', '⏩ Play out the tour', `${T.days - T.dayIndex} shows left`, { cls: 'gold', off: !!S.event }) : btn('ffWeek', '⏩ Run my week', 'Plays your routine for 7 days', { cls: 'gold', off: !!S.event })}
+      ${T ? btn('ffWeek', '⏩ Next 7 days', 'Keep touring', { off: !!S.event }) : btn('ffRest', '🛋️ Take time off', S.retired ? 'Skip ahead a year' : 'Rest for a week', { off: !!S.event })}
+      ${!T && !S.retired ? btn('ffYear', '📅 Take a year off', '4 weeks, no shows', { off: !!S.event }) : ''}
+    </div>`;
+    return `${tourBox}${legendBox}${paperBtn}${ff}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
+      ${S.fullTime ? btn('jobs', 'Day job', 'You quit: full-time musician', { off: true }) : btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
       ${btn('practice', 'Practice', '+technique, smoother songs · 2 energy', { off: off || late || e < 2 })}

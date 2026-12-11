@@ -230,3 +230,7 @@ Object.assign(DATA, { HEADLINE_TYPES, TOUR_LENGTHS, FESTIVAL_NAMES, EUROPE_FLIGH
 const EURO_A = ['Fjordlys', 'Les Fantômes', 'Velvet Tram', 'Kaiserhof', 'Blue Canal', 'Midnattsljus', 'Los Perros del Sur', 'Rauschen', 'Café Riot', 'Grey Harbour', 'Neon Kathedrale', 'La Brume'];
 const EURO_B = ['Collective', 'Orchestra', 'Brigade', 'Society', 'Express', 'Kids', 'Engine', 'Club', 'Machine', 'Choir'];
 Object.assign(DATA, { EURO_A, EURO_B });
+
+// ---- v1.7: full-time musicians and fast-forward
+const FULL_TIME_FAME = 200;   // at this fame (or with a record deal) you quit your day job for good
+Object.assign(DATA, { FULL_TIME_FAME });
