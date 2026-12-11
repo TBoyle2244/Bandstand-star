@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -37,7 +37,7 @@
     const lvl = 1 + fameReq / 120;
     const stat = () => r1(clamp(lvl + rng(s) * 3, 0, 10));
     return { id: 'r' + (s.nextId++), name: `${pick(s, D.FIRST_NAMES)} "${pick(s, D.NICKS)}"`,
-      instrument, fameReq, stats: { creativity: stat(), inspiration: stat(), technique: stat(), luck: stat() } };
+      instrument, fameReq, mood: 7, stats: { creativity: stat(), inspiration: stat(), technique: stat(), luck: stat() } };
   }
 
   function refreshPool(s) {
@@ -69,17 +69,58 @@
         minFame: t.minFame, days, route, venue: t.venue, cap: t.cap, pay: span(...t.pay), gas: span(...t.gas) });
     }
   }
+  // ---- band chemistry
+  const bandMood = s => s.band.length ? s.band.reduce((a, b) => a + (b.mood ?? 7), 0) / s.band.length : 10;
+  function moodShift(s, d, who) {
+    for (const b of s.band) if (!who || b.id === who) b.mood = r1(clamp((b.mood ?? 7) + d, 0, 10));
+  }
+  const newBandName = s => `The ${pick(s, D.HEADLINER_A)} ${pick(s, D.HEADLINER_B)}`;
+  function refreshBandOffers(s) {
+    s.bandOffers = [];
+    if (s.fame < 20) return;
+    for (let i = 0; i < 2; i++) {
+      // first offer is a band around your level, second is a reach
+      const fame = Math.round(s.fame * (i === 0 ? 0.6 + rng(s) * 0.4 : 1 + rng(s) * 1.2) + 20);
+      const others = D.INSTRUMENTS.filter(x => x !== s.instrument);
+      const size = 2 + Math.floor(rng(s) * 2);
+      const members = [];
+      for (let k = 0; k < size; k++) { const m = makeRecruit(s, others[(k + Math.floor(rng(s) * others.length)) % others.length], fame); m.fameReq = 0; members.push(m); }
+      s.bandOffers.push({ id: 'b' + (s.nextId++), name: newBandName(s), genre: pick(s, D.GENRES), fame, minFame: Math.round(fame * 0.5), members });
+    }
+  }
+  function bandWeekly(s, log) {
+    // Unhappy or outgrown members leave for other bands
+    for (const m of [...s.band]) {
+      const skill = (m.stats.technique + m.stats.creativity) / 2;
+      let chance = m.mood < 3 ? 0.35 : m.mood < 5 ? 0.12 : 0.02;
+      if (skill > 4 + s.fame / 150) chance += 0.06; // too good for a band this size
+      if (rng(s) < chance) {
+        s.band = s.band.filter(b => b !== m);
+        log.push(`👋 ${m.name} left to join ${newBandName(s)}.${m.mood < 5 ? ' They said they were tired of the vibe.' : ' Better offer.'}`);
+        moodShift(s, -0.5);
+      }
+    }
+    // A miserable band votes you out
+    if (s.band.length >= 2 && bandMood(s) <= 2.5) {
+      log.push(`💔 ${s.bandName || 'The band'} held a meeting without you. You've been voted out. You keep your songs, but you're on your own.`);
+      s.band = []; s.bandName = null; s.kickedOut += 1;
+      for (const x of s.songs) x.band = 0;
+      s.fame = r1(s.fame * 0.9);
+    }
+    refreshBandOffers(s);
+  }
+
   function tourTick(s, log) {
     const T = s.tour;
     if (T.playedDay !== s.day - 1) {
       T.missed += 1;
       log.push(T.missed >= 2 ? `${T.headliner} kicked you off the tour after a second missed show.` : `You missed last night's show. ${T.headliner} is not happy. Miss another and you're off the tour.`);
-      if (T.missed >= 2) { s.fame = r1(Math.max(0, s.fame - 10)); s.tour = null; return; }
+      if (T.missed >= 2) { s.fame = r1(Math.max(0, s.fame - 10)); s.tour = null; moodShift(s, -2); return; }
     }
     T.dayIndex += 1;
     if (T.dayIndex >= T.days) {
       const bonus = r1(T.days * 2 * T.tier);
-      s.fame = r1(s.fame + bonus); s.toursDone += 1; s.tour = null;
+      s.fame = r1(s.fame + bonus); s.toursDone += 1; s.tour = null; moodShift(s, 1);
       log.push(`🚐 Tour with ${T.headliner} is over! ${T.shows} shows, $${T.earned} earned. Bonus +${bonus} fame for finishing.`);
       return;
     }
@@ -144,9 +185,12 @@
       } else {
         s.evictionWarning = true;
         log.push(`Couldn't make rent ($${rent}). Eviction warning! Miss it again and you're out.`);
+        if (s.band.length) { moodShift(s, -1); log.push('The band heard about the rent. They are worried.'); }
       }
       refreshPool(s);
+      if (!s.gameOver) bandWeekly(s, log);
     }
+    if (s.band.length && s.day - s.lastGigDay > 5 && !s.tour) moodShift(s, -0.15);
     // Skills get rusty after 3 days with no practice, rehearsal or gig
     if (s.day - s.lastPracticeDay > 3 && s.stats.technique > 1) {
       s.stats.technique = r1(Math.max(1, s.stats.technique - 0.1));
@@ -176,9 +220,9 @@
       return { text: `${m.name} says the split isn't fair and wants a $${amt} bonus to stay.`, choices: [`Pay $${amt}`, 'Refuse'], data: { who: m.id, amt } }; },
       resolve: (s, i, d, log) => {
         const m = s.band.find(b => b.id === d.who); if (!m) return;
-        if (i === 0 && s.money >= d.amt) { s.money -= d.amt; log.push(`You paid ${m.name}. They're staying.`); }
+        if (i === 0 && s.money >= d.amt) { s.money -= d.amt; moodShift(s, 2, m.id); log.push(`You paid ${m.name}. They're staying, and happier.`); }
         else if (rng(s) < 0.5) { s.band = s.band.filter(b => b !== m); log.push(`${m.name} quit the band.`); }
-        else log.push(`${m.name} grumbled but stayed.`);
+        else { moodShift(s, -2, m.id); log.push(`${m.name} grumbled but stayed. They won't forget it.`); }
       } },
     { id: 'openmic', w: 2, ok: () => true, choice: () => ({ text: 'A bartender invites you to an open mic this morning. It eats a chunk of your energy.', choices: ['Play it', 'Pass'], data: {} }),
       resolve: (s, i, d, log) => {
@@ -216,7 +260,7 @@
     const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
     const buff = s.buff && s.buff.until >= s.day ? s.buff.bonus : 0;
-    s.lastPracticeDay = s.day; if (buff) s.buff = null;
+    s.lastPracticeDay = s.day; s.lastGigDay = s.day; if (buff) s.buff = null;
     for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
     return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
   }
@@ -238,6 +282,7 @@
     const pay = Math.round(gross / (1 + s.band.length));
     const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
     s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
+    moodShift(s, score > 0.7 ? 0.5 : score < 0.45 ? -0.5 : 0.1);
     log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} Your cut: $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}. +${fameGain} fame.`);
     hallCheck(s, log);
     return { crowd, score: r1(score * 100) / 100, pay, fameGain, venue: { name: v.name, size: v.size, cap: v.cap } };
@@ -257,6 +302,7 @@
     s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     s.stats.inspiration = r1(clamp(s.stats.inspiration + insp, 0, 10));
     T.playedDay = s.day; T.shows += 1; T.earned += pay;
+    moodShift(s, score > 0.7 ? 0.4 : score < 0.45 ? -0.3 : 0.1);
     const fitNote = match >= 1 ? '' : match >= 0.8 ? ` Their ${T.genre} fans warmed up to you.` : ` A ${T.genre} crowd wasn't sure what to make of you.`;
     log.push(`Opened for ${T.headliner} in ${city(s).name}: ${crowd.toLocaleString()} people. ${verdictFor(score)}${fitNote} Your cut: $${pay}. +${fameGain} fame. Watching them play: +${insp} inspiration.`);
     hallCheck(s, log);
@@ -275,12 +321,24 @@
     if (id === 'sleep') { sleep(s, log); return done(); }
     const TOUR_BLOCK = { work: "You can't work shifts while you're on the road.", gig: "You're booked as an opener this week. No side gigs.",
       travel: 'The tour decides where you go next.', show: 'You see the headliner every night already.', move: "You can't move apartments from the road.",
-      record: 'No studio time while you are on tour.', tourAccept: "You're already on a tour." };
+      record: 'No studio time while you are on tour.', joinBand: 'Finish the tour before switching bands.', tourAccept: "You're already on a tour." };
     if (s.tour && TOUR_BLOCK[id]) { log.push(TOUR_BLOCK[id]); return done(); }
+    if (id === 'joinBand') {
+      const o = (s.bandOffers || []).find(x => x.id === arg);
+      if (!o) { log.push('That band found someone else.'); return done(); }
+      if (s.fame < o.minFame) { log.push(`${o.name} wants someone with ${o.minFame} fame.`); return done(); }
+      if (s.band.length) log.push(`You left ${s.bandName || 'your band'}. ${s.band.map(b => b.name).join(', ')} will carry on without you.`);
+      s.band = o.members.slice(0, D.MAX_BAND); s.bandName = o.name; s.genre = o.genre;
+      const boost = Math.round(o.fame * 0.25); s.fame = r1(s.fame + boost);
+      for (const x of s.songs) x.band = 0;
+      s.bandOffers = s.bandOffers.filter(x => x.id !== o.id);
+      log.push(`🎸 You joined ${o.name}! You're playing ${o.genre} now. Their fans bring +${boost} fame. New bandmates means rehearsing your songs together from scratch.`);
+      return done();
+    }
     if (id === 'tourQuit') {
       if (!s.tour) { log.push("You're not on a tour."); return done(); }
       log.push(`You left ${s.tour.headliner}'s tour early. Word gets around: -8 fame.`);
-      s.fame = r1(Math.max(0, s.fame - 8)); s.tour = null; return done();
+      s.fame = r1(Math.max(0, s.fame - 8)); s.tour = null; moodShift(s, -1); return done();
     }
     if (id === 'tourAccept') {
       const o = s.tourOffers.find(x => x.id === arg);
@@ -342,7 +400,7 @@
     if (id === 'recruit') return recruit(s, arg, log), done();
     if (id === 'fire') {
       const i = s.band.findIndex(b => b.id === arg);
-      if (i >= 0) log.push(`${s.band.splice(i, 1)[0].name} left the band.`);
+      if (i >= 0) { log.push(`You let ${s.band.splice(i, 1)[0].name} go. The others are a little nervous.`); moodShift(s, -0.5); }
       return done();
     }
 
@@ -378,6 +436,7 @@
         song.player = r1(clamp(song.player + (1.5 + s.stats.technique * 0.1) * hb, 0, 10));
         if (s.band.length && s.noBandDay !== s.day) song.band = r1(clamp(song.band + 1.5 * hb, 0, 10));
         s.lastPracticeDay = s.day;
+        if (s.band.length) moodShift(s, s.hygiene <= 0 ? -0.3 : 0.2);
         log.push(`Rehearsed "${song.title}"${s.band.length ? ' with the band' : ''}.`);
         break;
       }
@@ -475,6 +534,7 @@
     if (s.fame < r.fameReq) return log.push(`${r.name} wants a band with ${r.fameReq} fame.`);
     if (s.hygiene <= 0) return log.push(`${r.name} takes one sniff and walks away. Shower first.`);
     s.band.push(r); s.pool = s.pool.filter(x => x.id !== id);
+    if (!s.bandName) s.bandName = newBandName(s);
     log.push(`${r.name} (${r.instrument}) joined the band! They take an equal cut of gig pay.`);
   }
 
@@ -482,10 +542,12 @@
     try {
       const s = JSON.parse(json);
       if (!s || s.v !== VERSION || !s.stats || !Array.isArray(s.songs) || !Array.isArray(s.band)) return null;
-      return { ...DEFAULTS(), ...s };
+      const out = { ...DEFAULTS(), ...s };
+      out.band = out.band.map(b => ({ mood: 7, ...b }));
+      return out;
     } catch { return null; }
   }
 
-  const API = { refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);
