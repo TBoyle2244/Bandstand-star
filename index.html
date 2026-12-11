@@ -1414,9 +1414,9 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
     const skins = ['#f1c7a0', '#c98f63', '#8d5a3b', '#5c3a26', '#e0ac7e'];
     const hairs = ['#1b1b1b', '#6b3b1f', '#e8c547', '#ff4f8b', '#d6d6d6', '#3b2a1a'];
     g.fillStyle = hairs[h % hairs.length]; g.fillRect(x + 1, y, 6, 2);
-    g.fillStyle = skins[(h >> 3) % skins.length]; g.fillRect(x + 2, y + 2, 4, 4);
+    g.fillStyle = skins[(h >>> 3) % skins.length]; g.fillRect(x + 2, y + 2, 4, 4);
     g.fillStyle = '#0c0814'; g.fillRect(x + 3, y + 3, 1, 1); g.fillRect(x + 5, y + 3, 1, 1);
-    g.fillStyle = ['#2b2b2b', '#5a2a6e', '#7a1f2b', '#1f4a6e'][(h >> 5) % 4]; g.fillRect(x + 1, y + 6, 6, 6);
+    g.fillStyle = ['#2b2b2b', '#5a2a6e', '#7a1f2b', '#1f4a6e'][(h >>> 5) % 4]; g.fillRect(x + 1, y + 6, 6, 6);
     g.fillStyle = '#1f3a6e'; g.fillRect(x + 2, y + 12, 2, 5); g.fillRect(x + 5, y + 12, 2, 5);
     g.fillStyle = PAL[p.instrument] || '#fff';
     if (p.instrument === 'Drums') { g.fillRect(x - 3, y + 9, 14, 5); g.fillStyle = '#e8c547'; g.fillRect(x - 5, y + 6, 4, 1); g.fillRect(x + 9, y + 6, 4, 1); }
@@ -1628,7 +1628,7 @@ Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
       ${rank > rows.length ? `<tr><td></td><td class="nm" style="color:var(--faded)"><span>· · ·</span></td><td></td></tr><tr class="you"><td class="rk">${rank}</td><td class="nm"><span>${esc(S.bandName || S.name)}</span><i></i></td><td class="fm">${Math.round(S.fame).toLocaleString()}</td></tr>` : ''}</table>`;
     const deck = P.score10 >= 7 ? 'A night the regulars will be talking about' : P.score10 >= 5 ? 'Some good moments, some to forget' : 'There is work to do';
     const wanted = !S.band.some(b => b.instrument === 'Drums') && S.instrument !== 'Drums' ? [`Drummer Wanted`, `${S.bandName || S.name} seeks steady hands. Must own sticks. Apply at the back bar.`] : null;
-    const ads = [wanted || ADS[h % ADS.length], ADS[(h >> 3) % ADS.length === h % ADS.length ? (h + 1) % ADS.length : (h >> 3) % ADS.length]];
+    const ads = [wanted || ADS[h % ADS.length], ADS[(h >>> 3) % ADS.length === h % ADS.length ? (h + 1) % ADS.length : (h >>> 3) % ADS.length]];
     const m = document.createElement('div'); m.className = 'modal paper';
     m.innerHTML = `<div class="np">
       <div class="ears"><div class="ear">Late<br>City Edition</div><div class="ear">Weather: hot,<br>${P.day % 3 ? 'muggy' : 'rain likely'}</div></div>
