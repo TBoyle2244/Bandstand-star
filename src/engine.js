@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, nemesis: null, nextNemesisDay: 0, singles: [], singleChart: [], lastSingleDay: -99, signature: null, awards: [], awardsNight: null, awardsUnseen: false, yearStats: null, staff: {}, formerBands: [], reunionOffer: null, reunion: null, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -164,6 +164,8 @@
       : '';
     s.paper = {
       day: s.day, headline: `${who.toUpperCase()} ${heads} AT ${L.venue.toUpperCase()}`,
+      feud: s.nemesis ? { name: s.nemesis.name, quote: s.nemesis.quote, ahead: (s.rivals.find(r => r.name === s.nemesis.name) || { fame: 0 }).fame > s.fame } : null,
+      singles: (s.singleChart || []).slice(0, 5),
       review: pick(s, lines) + extra, good: L.good || [], bad: L.bad || [], score10: n, city: L.city, crowd: L.crowd, cap: L.cap,
       us: c.us.slice(0, 10).map((x, i) => ({ ...x, rank: i + 1 })), nola: c.nola.slice(0, 5).map((x, i) => ({ ...x, rank: i + 1 })),
       usRank: c.usRank, nolaRank: c.nolaRank, usMove: prev.us - c.usRank, nolaMove: prev.nola - c.nolaRank, usTotal: c.us.length, nolaTotal: c.nola.length,
@@ -171,6 +173,7 @@
         euRank: c.euRank, worldRank: c.worldRank, euMove: (prev.eu || c.euRank) - c.euRank, worldMove: (prev.world || c.worldRank) - c.worldRank } : null,
     };
     s.lastRanks = { us: c.usRank, nola: c.nolaRank, eu: c.euRank, world: c.worldRank };
+    ys(s).shows += 1; ys(s).scoreSum += n;
     checkGoals(s, c, s.paperGoalLog = []);
     s.best = s.best || {}; s.best.us = Math.min(s.best.us || 999, c.usRank); s.best.nola = Math.min(s.best.nola || 999, c.nolaRank);
     if (s.band.length) {
@@ -193,6 +196,8 @@
   function newYear(s, log) {
     const y = year(s);
     log.push(`🎆 Year ${y} of your career begins. You're ${age(s)}.`);
+    if (y >= 2 && s.yearStats) awardsNight(s, y - 1, log);
+    s.yearStats = { fame0: s.fame, shows: 0, scoreSum: 0, bestPeak: 99, bestPeakTitle: '', bestAlbum: 0, bestAlbumTitle: '' };
     for (const m of [...s.band]) {
       if (memberAge(s, m) >= (m.retireAge || 65)) {
         s.band = s.band.filter(b => b !== m);
@@ -213,7 +218,7 @@
   function restAfterTour(s, log) {
     const old = oldestAge(s);
     if (old < 45) return;
-    const days = Math.round((old - 45) * 1.2) + 2;
+    const days = Math.round((Math.round((old - 45) * 1.2) + 2) * (s.staff && s.staff.bus ? 0.5 : 1));
     s.restUntil = s.day + days;
     log.push(`🛋️ At ${old}, ${old === age(s) ? 'you need' : 'the band needs'} ${days} days off the road before the next tour.`);
   }
@@ -235,6 +240,130 @@
       const had = s.labelOffers.length; refreshLabelOffers(s);
       if (s.labelOffers.length && !had) log.push('📞 A record label called. Check the Songs tab for their offer.');
     }
+  }
+
+  const ys = s => s.yearStats || (s.yearStats = { fame0: s.fame, shows: 0, scoreSum: 0, bestPeak: 99, bestPeakTitle: '', bestAlbum: 0, bestAlbumTitle: '' });
+  // Crowd changes from your signature hit, a nemesis in town, or a reunion
+  function crowdMods(s) {
+    let mult = 1, note = '';
+    const sig = s.signature && s.songs.find(x => x.id === s.signature);
+    if (sig) { mult *= 1.1; note += `The crowd sang every word of "${sig.title}". `; }
+    if (s.nemesis && s.nemesis.city === s.city && s.nemesis.until >= s.day) { mult *= 0.75; note += `${s.nemesis.name} played across town tonight and took some of your crowd. `; }
+    if (s.reunion && s.reunion.until >= s.day) { mult *= s.reunion.mult; note += 'Reunion fever! '; }
+    return { mult, note };
+  }
+
+  // ---- nemesis: one rival band that shadows you
+  function nemesisWeekly(s, log) {
+    if (!s.nemesis) {
+      if (s.retired || s.fame < D.NEMESIS_FAME || s.day < (s.nextNemesisDay || 0)) return;
+      const pool = s.rivals.filter(r => r.region !== 'eu' && r.name !== s.bandName && !(s.formerBands || []).some(f => f.name === r.name));
+      if (!pool.length) return;
+      const r = pool.sort((a, b) => Math.abs(a.fame - s.fame) - Math.abs(b.fame - s.fame))[0];
+      r.fame = Math.max(r.fame, s.fame * 0.95);
+      s.nemesis = { name: r.name, genre: r.genre, ratio: 0.95, start: s.day, city: s.city, until: s.day + 6, quote: '' };
+      log.push(`⚔️ ${r.name} called you out in an interview. You have a nemesis.`);
+    }
+    const N = s.nemesis, r = s.rivals.find(x => x.name === N.name);
+    if (!r) { s.nemesis = null; return; }
+    N.ratio = clamp(N.ratio + (rng(s) - 0.45) * 0.12, 0.85, 1.2);
+    r.fame = Math.max(r.fame * 0.98, s.fame * N.ratio); r.trend = 0.004;
+    const cities = D.CITIES.filter(c => c.region !== 'eu' && c.fameReq <= Math.max(50, s.fame));
+    N.city = pick(s, cities).id; N.until = s.day + 6;
+    N.quote = pick(s, D.NEMESIS_QUOTES).replace('{you}', youName(s));
+    const unhappy = s.band.filter(m => (m.mood ?? 7) < 6);
+    if (unhappy.length && rng(s) < 0.15) {
+      const m = pick(s, unhappy); s.band = s.band.filter(b => b !== m);
+      log.push(`🗡️ ${N.name} poached ${m.name}! Keep your bandmates happy.`); moodShift(s, -0.5);
+    }
+    if (s.day - N.start > 12 * 7 && rng(s) < 0.2) {
+      r.fame *= 0.3; r.trend = -0.01;
+      log.push(`💥 ${N.name} broke up in a cloud of lawsuits. The feud is over... for now.`);
+      s.nemesis = null; s.nextNemesisDay = s.day + 8 * 7;
+    }
+  }
+
+  // ---- singles and the singles chart
+  function singlePoints(s, song) {
+    return Math.pow(song.quality, 1.6) * (10 + s.fame * 0.05) * (s.label ? 1.5 : 1) * (0.6 + song.player / 10 * 0.4);
+  }
+  function releaseSingle(s, songId, log) {
+    const song = s.songs.find(x => x.id === songId);
+    if (!song) return log.push('Pick a song.');
+    if (s.singles.some(x => x.songId === songId)) return log.push('That song was already a single.');
+    if (s.day - s.lastSingleDay < D.SINGLE_GAP_DAYS) return log.push(`Give your last single some room. Next one in ${D.SINGLE_GAP_DAYS - (s.day - s.lastSingleDay)} days.`);
+    const cost = s.label ? 0 : D.SINGLE_PROMO;
+    if (s.money < cost) return log.push(`Radio promotion costs $${cost}.`);
+    s.money -= cost; s.lastSingleDay = s.day;
+    s.singles.push({ songId, title: song.title, points: r1(singlePoints(s, song)), day: s.day, peak: 99, weeks: 0, rank: 0 });
+    log.push(`📻 "${song.title}" is out as a single${s.label ? ` on ${s.label.name}` : ` ($${cost} radio promotion)`}. Watch the singles chart on rent day.`);
+  }
+  function singlesWeekly(s, log) {
+    const mine = s.singles.filter(x => x.points >= 1);
+    const field = s.rivals.filter(r => r.region !== 'eu').sort((a, b) => b.fame - a.fame).slice(0, 14)
+      .map(r => ({ title: `${pick(s, D.SONG_A)} ${pick(s, D.SONG_B)}`, artist: r.name, points: r.fame * 0.03 * (0.5 + rng(s)), you: false }));
+    const entries = [...field, ...mine.map(x => ({ title: x.title, artist: youName(s), points: x.points, you: true, ref: x }))].sort((a, b) => b.points - a.points);
+    s.singleChart = entries.slice(0, 10).map((e, i) => ({ rank: i + 1, title: e.title, artist: e.artist, you: e.you }));
+    let pay = 0, fame = 0;
+    entries.forEach((e, i) => {
+      if (!e.you) return;
+      const x = e.ref, rank = i + 1; x.rank = rank; x.weeks += 1;
+      if (rank < x.peak) x.peak = rank;
+      if (rank <= 20) { pay += Math.round(x.points * 2); fame += x.points * 0.05; }
+      if (rank <= 10) log.push(`📈 "${x.title}" is #${rank} on the singles chart${rank === x.peak && x.weeks > 1 ? ' (new peak!)' : ''}.`);
+      if (rank < ys(s).bestPeak) { ys(s).bestPeak = rank; ys(s).bestPeakTitle = x.title; }
+      x.points = r1(x.points * (x.weeks === 1 ? 1.1 : 0.75));
+    });
+    if (pay) { s.money += pay; log.push(`Radio play paid $${pay.toLocaleString()} this week.`); }
+    if (fame) addFame(s, r1(fame));
+    const best = [...s.singles].filter(x => x.peak <= 10).sort((a, b) => a.peak - b.peak || b.weeks - a.weeks)[0];
+    if (best && s.signature !== best.songId && s.songs.some(x => x.id === best.songId)) {
+      const was = s.signature; s.signature = best.songId;
+      log.push(`🎶 "${best.title}" is now your signature hit. It's always in the setlist, and crowds come for it.${was ? '' : ''}`);
+    }
+  }
+
+  // ---- The Golden Riffs: yearly awards
+  function awardsNight(s, forYear, log) {
+    const st = ys(s), growth = s.fame - (st.fame0 || 0), avg = st.shows ? st.scoreSum / st.shows : 0;
+    const c = charts(s), res = [];
+    const cat = (name, nominee, nominated, winChance) => { if (!nominated) return; const won = rng(s) < winChance; res.push({ cat: name, nominee, won }); };
+    cat('Best New Band', youName(s), forYear <= 3 && growth >= 50, growth >= 150 ? 0.7 : 0.35);
+    cat('Song of the Year', `"${st.bestPeakTitle}"`, st.bestPeak <= 10, st.bestPeak === 1 ? 0.85 : st.bestPeak <= 3 ? 0.5 : 0.15);
+    cat('Album of the Year', `"${st.bestAlbumTitle}"`, st.bestAlbum >= 3, st.bestAlbum >= 4.2 ? 0.7 : st.bestAlbum >= 3.6 ? 0.4 : 0.15);
+    cat('Best Live Act', youName(s), st.shows >= 8 && avg >= 6, avg >= 8 ? 0.8 : avg >= 7 ? 0.45 : 0.15);
+    cat('Band of the Year', youName(s), c.usRank <= 5, c.usRank === 1 ? 0.85 : c.usRank <= 3 ? 0.4 : 0.1);
+    const wins = res.filter(x => x.won);
+    for (const w of wins) { addFame(s, r1(30 + s.fame * 0.03), 'global'); s.awards.push({ year: forYear, cat: w.cat }); }
+    if (wins.length) moodShift(s, 1);
+    s.awardsNight = { year: forYear, results: res };
+    s.awardsUnseen = res.length > 0;
+    if (res.length) log.push(`🏆 ${D.AWARDS_NAME} for year ${forYear}: ${res.length} nomination${res.length > 1 ? 's' : ''}, ${wins.length} win${wins.length === 1 ? '' : 's'}.`);
+  }
+
+  // ---- crew
+  function staffWeekly(s, log) {
+    const S = s.staff || (s.staff = {});
+    if (S.soundTech) {
+      const pay = D.soundTechSalary(s.fame);
+      if (s.money >= pay) { s.money -= pay; log.push(`Paid your sound tech $${pay}.`); }
+      else { S.soundTech = false; log.push("You couldn't pay your sound tech, so they quit."); }
+    }
+    if (S.manager) {
+      moodShift(s, 0.15);
+      if (s.merchUnlocked && s.shirts < 30 && s.money >= 500 + 100 * D.SHIRT.cost) { s.money -= 100 * D.SHIRT.cost; s.shirts += 100; log.push('Your manager printed 100 more T-shirts.'); }
+    }
+  }
+
+  // ---- breakups and reunions
+  function reunionWeekly(s, log) {
+    if (s.reunionOffer || s.retired || s.tour) return;
+    const i = (s.formerBands || []).findIndex(f => s.day - f.day >= D.REUNION_GAP_DAYS && f.members.some(m => memberAge(s, m) < (m.retireAge || 65)) && !f.offered);
+    if (i < 0) return;
+    const f = s.formerBands[i], yearsApart = (s.day - f.day) / D.DAYS_PER_YEAR;
+    f.offered = true;
+    s.reunionOffer = { idx: i, name: f.name, mult: r1(Math.min(2, 1.2 + yearsApart * 0.08)), yearsApart: Math.floor(yearsApart) };
+    log.push(`📨 Your old bandmates from ${f.name} want to get back together. Check the Band tab.`);
   }
 
   // ---- band chemistry
@@ -272,7 +401,8 @@
     // A miserable band votes you out
     if (s.band.length >= 2 && bandMood(s) <= 2.5) {
       log.push(`💔 ${s.bandName || 'The band'} held a meeting without you. You've been voted out. You keep your songs, but you're on your own.`);
-      if (s.bandName) s.rivals.push({ name: s.bandName, genre: s.genre, home: 'nola', fame: Math.round(s.fame * 0.6), trend: 0.006 });
+      if (s.bandName) s.rivals.push({ name: s.bandName, genre: s.genre, home: 'nola', fame: Math.round(s.fame * 0.6), trend: 0.006, eu: 0 });
+      s.formerBands.push({ name: s.bandName || 'your old band', members: s.band.map(m => ({ ...m })), day: s.day, fame: Math.round(s.fame), genre: s.genre, how: 'voted out' });
       s.band = []; s.bandName = null; s.kickedOut += 1;
       for (const x of s.songs) x.band = 0;
       s.fame = r1(s.fame * 0.9);
@@ -329,7 +459,8 @@
     if (T.playedDay === s.day) return log.push("You already played tonight."), null;
     const score = perform(s, t.festival ? 1 : c.fit[s.genre]);
     const f = inEU(s) ? Math.max(s.fameEU || 0, s.fame * 0.3) : s.fame;
-    const crowd = Math.max(1, Math.round(Math.min(t.cap, t.cap * headlineDraw(s, t, f) * clamp(0.75 + score * 0.3, 0.7, 1.1) * openerBoost(s, T.opener))));
+    const cm = crowdMods(s);
+    const crowd = Math.max(1, Math.round(Math.min(t.cap, t.cap * headlineDraw(s, t, f) * clamp(0.75 + score * 0.3, 0.7, 1.1) * openerBoost(s, T.opener) * cm.mult)));
     const gross = t.festival ? Math.round(1500 + f * 10) : Math.round(crowd * c.ticket * t.ticketMult * 0.25 * clamp(score, 0.3, 1.2));
     const costs = t.prod + openerFee(t, T.opener);
     const net = gross - costs;
@@ -341,12 +472,12 @@
       moodShift(s, -0.4);
       money.note = `Ticket money $${gross.toLocaleString()} didn't cover $${costs.toLocaleString()} in production${T.opener ? ' and the opener' : ''}. You lost $${(-net).toLocaleString()}. ` + money.note.replace(/^Fee \$0, \$0 tip to the sound engineer, your cut \$0[^.]*\. ?/, '');
     }
-    const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score * t.fameMult + 1);
+    const fameGain = r1(((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score * t.fameMult + 1) * (s.reunion && s.reunion.until >= s.day ? s.reunion.mult : 1));
     addFame(s, fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     moodShift(s, score > 0.7 ? 0.4 : score < 0.45 ? -0.3 : 0.1);
     T.playedDay = s.day; T.shows += 1; T.earned += Math.max(0, money.pay) + (net < 0 ? net : 0);
     s.lastShow = { day: s.day, venue: `${c.name} ${t.venue}`, city: c.name, crowd, cap: t.cap, score10: showScore10(score, crowd / t.cap), best: setlist(s)[0].title, good: s.lastPerf.good, bad: s.lastPerf.bad, headline: T.headliner };
-    log.push(`${t.festival ? '🎪' : '🎤'} ${T.headliner} in ${c.name}: ${crowd.toLocaleString()} people${t.festival ? ' at your slot' : ` of ${t.cap.toLocaleString()}`}. ${verdictFor(score)} +${fameGain} fame. ${money.note}`);
+    log.push(`${t.festival ? '🎪' : '🎤'} ${T.headliner} in ${c.name}: ${crowd.toLocaleString()} people${t.festival ? ' at your slot' : ` of ${t.cap.toLocaleString()}`}. ${verdictFor(score)} +${fameGain} fame. ${cm.note}${money.note}`);
     hallCheck(s, log);
     return { crowd, score: r1(score * 100) / 100, pay: money.pay, fameGain, venue: { name: `${c.name} ${t.venue} · ${T.headliner}`, size: t.size, cap: t.cap } };
   }
@@ -368,13 +499,14 @@
       restAfterTour(s, log);
       return;
     }
-    if (s.money < T.gas) {
+    const gasNow = Math.round(T.gas * (s.staff && s.staff.bus ? 0.7 : 1));
+    if (s.money < gasNow) {
       log.push(T.kind === 'headline' ? `You ran out of money for gas. ${T.headliner} is cancelled.` : `You couldn't cover your $${T.gas} share of gas. You had to drop off ${T.headliner}'s tour.`); moodShift(s, -1);
       s.fame = r1(Math.max(0, s.fame - 5)); s.tour = null; return;
     }
-    s.money -= T.gas; T.gasPaid += T.gas;
+    s.money -= gasNow; T.gasPaid += gasNow;
     s.city = T.route[T.dayIndex];
-    log.push(T.kind === 'headline' ? `On to ${city(s).name}. Travel: $${T.gas}.` : `Drove to ${city(s).name} with ${T.headliner}. Your share of gas: $${T.gas}.`);
+    log.push(T.kind === 'headline' ? `On to ${city(s).name}. Travel: $${gasNow}.` : `Drove to ${city(s).name} with ${T.headliner}. Your share of gas: $${gasNow}.`);
   }
   const recruitPool = s => s.pool;
   const venuesHere = s => D.VENUES.filter(v => v.city === s.city);
@@ -440,6 +572,7 @@
       refreshOpeners(s);
       if (!s.gameOver) labelWeekly(s, log);
       if (!s.gameOver) freshnessWeekly(s, log);
+      if (!s.gameOver) { nemesisWeekly(s, log); singlesWeekly(s, log); staffWeekly(s, log); reunionWeekly(s, log); }
     }
     if ((s.day - 1) % YR() === 0) newYear(s, log);
     if (!s.fullTime && (s.fame >= D.FULL_TIME_FAME || s.label)) { s.fullTime = true; log.push('🎉 The music pays the bills now. You quit your day job for good.'); }
@@ -499,7 +632,12 @@
     e.resolve(s, Number(i) === 1 ? 1 : 0, ev.data || {}, log);
   }
 
-  function setlist(s) { return [...s.songs].sort((a, b) => b.quality - a.quality).slice(0, 5); }
+  function setlist(s) {
+    const top = [...s.songs].sort((a, b) => b.quality - a.quality).slice(0, 5);
+    const sig = s.signature && s.songs.find(x => x.id === s.signature);
+    if (sig && !top.includes(sig)) top[top.length - 1] = sig;
+    return top;
+  }
 
   // How well you play tonight (about 0.3 bad to 1.3 great). fit = how much this crowd likes your genre.
   function perform(s, fit) {
@@ -521,7 +659,8 @@
     for (const m of s.band) if (memberFit(s, m) < 0.7) m.mood = r1(clamp(m.mood - 0.1, 0, 10));
     s.lastPracticeDay = s.day; s.lastGigDay = s.day; if (buff) s.buff = null;
     for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
-    return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
+    const crew = s.staff && s.staff.soundTech ? 1.08 : 1;
+    return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff) * crew;
   }
   // What a critic would notice: strengths and weaknesses, strongest first
   function critique(s, set, k) {
@@ -574,9 +713,11 @@
   // After every show: tip the sound engineer, split the fee, then sell merch and records at the table
   function settleShow(s, fee, crowd, score, log) {
     const tip = Math.min(D.ENGINEER_TIP.max, Math.round(fee * D.ENGINEER_TIP.rate));
-    const pay = Math.round((fee - tip) / (1 + s.band.length));
+    const share = Math.round((fee - tip) / (1 + s.band.length));
+    const mgr = s.staff && s.staff.manager ? Math.round(share * D.STAFF.manager.cut) : 0;
+    const pay = share - mgr;
     s.money += pay;
-    const parts = [`Fee $${fee}, $${tip} tip to the sound engineer, your cut $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}.`];
+    const parts = [`Fee $${fee}, $${tip} tip to the sound engineer, your cut $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}${mgr ? ` after $${mgr} to your manager` : ''}.`];
     if (s.band.length && pay < 15) moodShift(s, -0.2);
     if (!s.merchUnlocked && crowd >= D.SHIRT.unlockCrowd) { s.merchUnlocked = true; parts.push('👕 You drew 25+ people: you can sell T-shirts now (Band tab).'); }
     let merch = 0, recs = 0;
@@ -602,14 +743,15 @@
     const score = perform(s, c.fit[s.genre]);
     const draw = clamp(0.3 + s.fame / (v.minFame * 1.5 + 40), 0.1, 1) * clamp(0.6 + score * 0.5, 0.5, 1.1);
     const fest = s.festivalUntil >= s.day ? 1.5 : 1;
-    const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * fest * (s.hygiene <= 0 ? 0.75 : 1))));
+    const cm = crowdMods(s);
+    const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * fest * cm.mult * (s.hygiene <= 0 ? 0.75 : 1))));
     const gross = Math.round(crowd * c.ticket * v.cut * clamp(score, 0.2, 1.3));
     const money = settleShow(s, gross, crowd, score, log), pay = money.pay;
     const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
     addFame(s, fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     moodShift(s, score > 0.7 ? 0.5 : score < 0.45 ? -0.5 : 0.1);
     s.lastShow = { day: s.day, venue: v.name, city: c.name, crowd, cap: v.cap, score10: showScore10(score, crowd / v.cap), best: setlist(s)[0].title, good: s.lastPerf.good, bad: s.lastPerf.bad };
-    log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} +${fameGain} fame. ${money.note}`);
+    log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} +${fameGain} fame. ${cm.note}${money.note}`);
     hallCheck(s, log);
     return { crowd, score: r1(score * 100) / 100, pay, fameGain, fee: gross, tip: money.tip, merch: money.merch, recs: money.recs, venue: { name: v.name, size: v.size, cap: v.cap } };
   }
@@ -636,7 +778,7 @@
     const crowd = Math.max(1, Math.round(T.cap * clamp(0.3 + score * 0.35, 0.3, 0.85)));
     const fameGain = r1(((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score * match * 0.7) + 1);
     const insp = 0.3;
-    const fee = T.pay, money = settleShow(s, fee, crowd, score, log), pay = money.pay;
+    const fee = Math.round(T.pay * (s.staff && s.staff.manager ? 1.2 : 1)), money = settleShow(s, fee, crowd, score, log), pay = money.pay;
     addFame(s, fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
     s.stats.inspiration = r1(clamp(s.stats.inspiration + insp, 0, 10));
     T.playedDay = s.day; T.shows += 1; T.earned += pay;
@@ -667,6 +809,41 @@
       planTour: 'The band has retired from touring.', joinBand: "You're retired.", recruit: "You're retired." };
     if (s.retired && RETIRED_BLOCK[id]) { log.push(RETIRED_BLOCK[id]); return done(); }
     if ((id === 'tourAccept' || id === 'planTour') && s.day < (s.restUntil || 0)) { log.push(`You need ${s.restUntil - s.day} more days off the road first.`); return done(); }
+    if (id === 'releaseSingle') { releaseSingle(s, arg, log); return done(); }
+    if (id === 'hire') {
+      if (arg !== 'manager' && arg !== 'soundTech') { log.push('Hire who?'); return done(); }
+      s.staff = s.staff || {};
+      if (s.staff[arg]) { log.push('Already on the payroll.'); return done(); }
+      s.staff[arg] = true; log.push(arg === 'manager' ? '🤝 You hired a manager. They take 15% of your show money.' : `🎚️ You hired a sound tech: $${D.soundTechSalary(s.fame)} a week.`);
+      return done();
+    }
+    if (id === 'fireStaff') { if (s.staff && s.staff[arg] && arg !== 'bus') { s.staff[arg] = false; log.push(`You let your ${D.STAFF[arg].name.toLowerCase()} go.`); } return done(); }
+    if (id === 'breakUp') {
+      if (!s.band.length) { log.push("There's no band to break up."); return done(); }
+      if (s.tour) { log.push('Finish the tour first.'); return done(); }
+      s.formerBands.push({ name: s.bandName || 'your old band', members: s.band.map(m => ({ ...m })), day: s.day, fame: Math.round(s.fame), genre: s.genre, how: 'broke up' });
+      if (s.bandName) s.rivals.push({ name: s.bandName, genre: s.genre, home: 'nola', fame: Math.round(s.fame * 0.3), trend: -0.005, eu: 0 });
+      log.push(`💔 You broke up ${s.bandName || 'the band'}. Everyone goes their own way. Maybe someday...`);
+      s.band = []; s.bandName = null; for (const x of s.songs) x.band = 0; s.fame = r1(s.fame * 0.95);
+      return done();
+    }
+    if (id === 'reunite' || id === 'declineReunion') {
+      const o = s.reunionOffer;
+      if (!o) { log.push('No reunion offer right now.'); return done(); }
+      s.reunionOffer = null;
+      if (id === 'declineReunion') { log.push(`You told ${o.name} no. Some doors should stay closed.`); return done(); }
+      if (s.tour) { log.push('Finish the tour first.'); return done(); }
+      const f = s.formerBands[o.idx];
+      const back = f.members.filter(m => memberAge(s, m) < (m.retireAge || 65)).slice(0, D.MAX_BAND).map(m => ({ ...m, mood: 8, cohesion: Math.max(m.cohesion ?? 4, 7) }));
+      if (s.band.length && s.bandName) s.formerBands.push({ name: s.bandName, members: s.band.map(m => ({ ...m })), day: s.day, fame: Math.round(s.fame), genre: s.genre, how: 'left for a reunion' });
+      s.band = back; s.bandName = f.name; s.genre = f.genre || s.genre;
+      s.rivals = s.rivals.filter(r => r.name !== f.name);
+      s.formerBands.splice(o.idx, 1);
+      s.reunion = { name: f.name, mult: o.mult, until: s.day + 56 };
+      log.push(`🔥 ${f.name} is back together after ${o.yearsApart} years! For the next 2 years, reunion shows draw ${Math.round((o.mult - 1) * 100)}% bigger crowds and more fame.`);
+      return done();
+    }
+    if (id === 'seenAwards') { s.awardsUnseen = false; return done(); }
     if (id === 'buyShirts') {
       const n = Number(arg);
       if (!s.merchUnlocked) { log.push('Draw 25 people at a show before anybody wants your shirt.'); return done(); }
@@ -764,6 +941,7 @@
       s.money -= cost; addFame(s, fame, 'global'); s.slot = 3; s.energy = clamp(s.energy - 4, 0, 10);
       s.albums.push({ n, title, rating, royalty, label: s.label ? s.label.name : null, day: s.day });
       s.lastAlbumDay = s.day;
+      if (rating > ys(s).bestAlbum) { ys(s).bestAlbum = rating; ys(s).bestAlbumTitle = title; }
       log.push(s.label ? `Recorded album #${n}, "${title}" (${rating}★) for ${s.label.name}. They paid for the studio. +${fame} fame. Sales get paid weekly, and you can sell copies at shows.`
         : `Recorded album #${n}, "${title}" (${rating}★). +${fame} fame, about $${royalty}/day in royalties to start.`);
       if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); }
@@ -895,6 +1073,12 @@
     const base = Math.abs(c.travel - here.travel) || c.travel || 40; return s.van ? Math.round(base / 2) : base;
   }
   function buy(s, itemId, log) {
+    if (itemId === 'bus') {
+      s.staff = s.staff || {};
+      if (s.staff.bus) return log.push('You already have the bus.');
+      if (s.money < D.STAFF.bus.price) return log.push(`The tour bus costs $${D.STAFF.bus.price.toLocaleString()}.`);
+      s.money -= D.STAFF.bus.price; s.staff.bus = true; return log.push('🚌 Bought a tour bus. Bunks, a tiny kitchen, and a bathroom nobody uses.');
+    }
     if (itemId === 'van') {
       if (s.van) return log.push('You already have the van.');
       if (s.money < D.VAN.price) return log.push(`You can't afford the van ($${D.VAN.price}).`);
@@ -982,7 +1166,7 @@
     for (let d = 0; d < maxDays; d++) {
       if (s.gameOver) { stop = 'Game over.'; break; }
       if (s.event) { stop = 'Something happened that needs your decision.'; break; }
-      const pre = { band: s.band.length, kicked: s.kickedOut, tour: !!s.tour, labels: (s.labelOffers || []).length, goals: Object.keys(s.goals || {}).length, retired: s.retired, sick: s.sickDays, hof: s.hallOfFame };
+      const pre = { reunion: !!s.reunionOffer, awards: !!s.awardsUnseen, band: s.band.length, kicked: s.kickedOut, tour: !!s.tour, labels: (s.labelOffers || []).length, goals: Object.keys(s.goals || {}).length, retired: s.retired, sick: s.sickDays, hof: s.hallOfFame };
       s = autoDay(s, mode, run);
       s.paperUnread = false;
       if (opts.untilTourEnds && !s.tour) { stop = 'The tour is over.'; break; }
@@ -992,13 +1176,15 @@
       if (s.band.length < pre.band) { stop = 'Someone left the band.'; break; }
       if (pre.tour && !s.tour) { stop = 'The tour is over.'; break; }
       if ((s.labelOffers || []).length > pre.labels) { stop = 'A record label called.'; break; }
+      if (s.reunionOffer && !pre.reunion) { stop = 'Your old band wants a reunion.'; break; }
+      if (s.awardsUnseen && !pre.awards) { stop = `It's awards night: ${D.AWARDS_NAME}!`; break; }
       if (Object.keys(s.goals || {}).length > pre.goals || (s.hallOfFame && !pre.hof)) { stop = 'You reached a career goal!'; break; }
       if (s.retired && !pre.retired) { stop = 'The band retired.'; break; }
       if (s.sickDays > pre.sick) { stop = 'You got sick.'; break; }
       if (s.evictionWarning) { stop = "You couldn't make rent."; break; }
       if (s.hunger <= 1 && s.money < 6) { stop = "You're out of money for food."; break; }
     }
-    const keep = /🏆|🎉|📞|🖋️|👋|💔|🎩|🌅|🎆|🚐|🏁|🎟️|🇺🇸|🇪🇺|🌍|🤒|⚠️|📉|💿|Eviction|kicked|cancelled|left to join|left the band|joined|stranded|lost \$/;
+    const keep = /⚔️|🗡️|💥|📈|🎶|📨|🔥|🏆|🎉|📞|🖋️|👋|💔|🎩|🌅|🎆|🚐|🏁|🎟️|🇺🇸|🇪🇺|🌍|🤒|⚠️|📉|💿|Eviction|kicked|cancelled|left to join|left the band|joined|stranded|lost \$/;
     const highlights = all.filter(t => keep.test(t)).slice(-10);
     if (all.some(t => /No shirts left/.test(t))) highlights.push('👕 You ran out of T-shirts. Print more on the Band tab.');
     return { state: s, log: all, summary: { days: s.day - start.day, money: Math.round(s.money - start.money), fame: r1(s.fame - start.fame), eu: r1((s.fameEU || 0) - start.eu), shows: s.gigs - start.gigs, stop: stop || `${s.day - start.day} days went by.`, highlights } };
@@ -1014,6 +1200,6 @@
     } catch { return null; }
   }
 
-  const API = { autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { crowdMods, nemesisWeekly, singlesWeekly, awardsNight, staffWeekly, reunionWeekly, releaseSingle, autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

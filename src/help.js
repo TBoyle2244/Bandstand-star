@@ -2,9 +2,14 @@
 // KEEP THIS UP TO DATE: every change to gameplay must update the matching section here
 // and add a line to WHATS_NEW (see CLAUDE.md).
 (function (root) {
-  const UPDATED = 'December 10, 2026';
+  const UPDATED = 'December 11, 2026';
 
   const WHATS_NEW = [
+    'Nemesis: a rival band shadows your fame, trash-talks you in the paper, steals crowds and poaches unhappy bandmates.',
+    'Singles: release songs to radio, climb the weekly singles chart, and earn a signature hit.',
+    'The Golden Riffs: a yearly awards night judged on your past year.',
+    'Crew: hire a manager and a sound tech, and buy a tour bus.',
+    'Breakups and reunions: break up the band, then get back together years later for nostalgia crowds.',
     'Fast-forward: run your week, play out a whole tour, or take time off in one tap. It stops when something needs you.',
     'Once you hit 200 fame or sign a record deal, you quit your day job for good.',
     'Careers that last a lifetime: years and ages, rest breaks for older players, retirement at 65 or after 40 years, and legend shows after that.',
@@ -87,6 +92,30 @@
       'Show money: from every show fee, 10% (up to $250) goes to the sound engineer as a tip. The rest is split evenly between you and your bandmates. Merch and record sales come on top.',
       'Gigs are animated. Tap Skip to jump to the result.',
       'Storms cancel every gig that night. Festival weekends bring 1.5× crowds for 3 nights.',
+    ] },
+    { title: 'Your nemesis', body: [
+      'Around 150 fame, one rival band calls you out and becomes your nemesis. Their fame shadows yours, sometimes ahead and sometimes behind, so staying on top takes work.',
+      'Each week they play a different city. If they\'re in your city, your shows draw 25% smaller crowds (the City tab tells you). Go somewhere else or wait them out.',
+      'They try to poach bandmates whose mood is below Happy. Their trash talk runs in the paper\'s Feud Watch box.',
+      'After about 3 years they may break up. A new nemesis shows up a couple of years later.',
+    ] },
+    { title: 'Singles and your signature hit', body: [
+      'On the Songs tab, release any song as a single, one every 2 weeks. It costs $300 for radio promotion unless you have a record label, which does it for free.',
+      'Every rent day the singles chart comes out (Songs tab and The Daily Riff). Good songs that you know well chart higher; fame and a label help. Singles in the top 20 earn radio money and fame each week, then slowly fade.',
+      'Your best-charting top-10 single becomes your signature hit. It\'s always in your setlist, and crowds are 10% bigger because people come to hear it.',
+    ] },
+    { title: 'The Golden Riffs (awards)', body: [
+      'At the start of every year, The Golden Riffs judge your previous year in five categories: Best New Band (first 3 years, big growth), Song of the Year (your best single\'s peak), Album of the Year (your best album that year), Best Live Act (your average review score over at least 8 shows) and Band of the Year (your U.S. chart spot).',
+      'Do well enough in a category and you\'re nominated; better results mean better odds of winning. Each win adds fame in America and Europe, and cheers up the band.',
+    ] },
+    { title: 'Crew', body: [
+      'On the Band tab. Manager (from 100 fame): takes 15% of your show money, keeps the band a little happier every week, gets you 20% more on support tours, and reprints 100 T-shirts when you run low.',
+      'Sound tech: paid every rent day (more as you get famous, up to $3,000). Every show is about 8% better. If you can\'t pay, they quit.',
+      'Tour bus ($60,000): tour travel costs 30% less, and you need half the rest after tours. That matters a lot in your 50s and 60s.',
+    ] },
+    { title: 'Breakups and reunions', body: [
+      'On the Band tab you can break up the band. Your songs stay with you, but the members go and you lose a little fame. Getting voted out also counts as a breakup.',
+      'Two or more years later, your old band may want to reunite (only members who haven\'t retired). Reuniting replaces your current lineup, brings back their old genre, and for 2 years every show draws bigger crowds and earns more fame: 20% bigger after 2 years apart, up to double after 10 or more.',
     ] },
     { title: 'Merch and record deals', body: [
       'T-shirts: once a show draws 25 or more people, the Merch table opens on the Band tab. You print shirts in packs for $5 each, then sell them at every gig and tour show. They sell for $20 at first, $25 at 200 fame, $30 at 600 and $35 at 1,000. Better shows sell more. When you run out, you sell nothing, so keep stock.',

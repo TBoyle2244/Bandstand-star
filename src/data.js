@@ -234,3 +234,25 @@ Object.assign(DATA, { EURO_A, EURO_B });
 // ---- v1.7: full-time musicians and fast-forward
 const FULL_TIME_FAME = 200;   // at this fame (or with a record deal) you quit your day job for good
 Object.assign(DATA, { FULL_TIME_FAME });
+
+// ---- v1.8: nemesis, singles, awards, crew, reunions
+const NEMESIS_FAME = 150;
+const NEMESIS_QUOTES = [
+  '{you}? My grandmother plays tighter sets, and she plays the spoons.',
+  'We saw {you} last week. The opening act was better, and there was no opening act.',
+  "Tell {you} we're coming to their town next. They should probably stay home.",
+  '{you} wrote one good song and have been rewriting it ever since.',
+  "We don't have a feud with {you}. You need two real bands for a feud.",
+  "{you}'s fans are fine people. We're taking them anyway.",
+];
+const SINGLE_PROMO = 300;           // self-released singles cost this much to push to radio
+const SINGLE_GAP_DAYS = 14;         // one single every two weeks
+const AWARDS_NAME = 'The Golden Riffs';
+const STAFF = {
+  manager: { name: 'Manager', cut: 0.15, desc: 'Takes 15% of your show money. Keeps the band calmer, gets you 20% more on support tours, and reprints T-shirts when you run low.' },
+  soundTech: { name: 'Sound tech', desc: 'Paid weekly. Your shows sound about 8% better.' },
+  bus: { name: 'Tour bus', price: 60000, desc: 'Tour travel costs 30% less, and you need half as much rest after tours.' },
+};
+const soundTechSalary = fame => Math.min(3000, 150 + Math.round(fame * 0.5));
+const REUNION_GAP_DAYS = 56;        // two years apart before a reunion makes sense
+Object.assign(DATA, { NEMESIS_FAME, NEMESIS_QUOTES, SINGLE_PROMO, SINGLE_GAP_DAYS, AWARDS_NAME, STAFF, soundTechSalary, REUNION_GAP_DAYS });

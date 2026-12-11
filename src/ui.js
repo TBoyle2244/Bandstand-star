@@ -13,7 +13,7 @@
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', planTour: 'travel', legendShow: null, buyShirts: 'buy', signLabel: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', releaseSingle: 'write', hire: 'buy', fireStaff: 'bad', breakUp: 'gameover', reunite: 'fame', declineReunion: 'tap', seenAwards: null, planTour: 'travel', legendShow: null, buyShirts: 'buy', signLabel: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -242,6 +242,7 @@
     const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
     if (ffOpen) {}
     else if (S.event) eventModal();
+    else if (S.awardsUnseen && S.awardsNight) awardsModal();
     else if (S.paperUnread && S.paper) paperModal();
     const rp = $('readPaper'); if (rp) rp.onclick = () => paperModal();
     const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
@@ -345,14 +346,23 @@
       `<div class="row meter"><span style="text-transform:capitalize">${k}</span><span>${'▮'.repeat(Math.round(st[k]))}${'▯'.repeat(10 - Math.round(st[k]))} ${st[k]}</span></div>`).join('');
   }
 
+  function singlesCard() {
+    const ch = S.singleChart || [], wait = D.SINGLE_GAP_DAYS - (S.day - S.lastSingleDay);
+    return `<h2>Singles chart</h2><div class="list"><div class="card">
+      ${ch.length ? ch.map(e => `<div class="row meter" style="${e.you ? 'color:var(--lamp);font-weight:700' : ''}"><span>${e.rank}. ${esc(e.title)}</span><span>${esc(e.artist)}</span></div>`).join('') : '<p class="meter" style="margin:0">The singles chart comes out every rent day.</p>'}
+      <p class="muted" style="margin:8px 0 0">Release a song as a single (one every 2 weeks${wait > 0 ? `, next in ${wait} days` : ''}). Charting singles earn radio money and fame each week. Your best-charting song becomes your signature hit.</p></div></div>`;
+  }
   function songsTab() {
     const can = S.slot <= 2 && S.energy >= 2 && !S.gameOver;
     const set = E.setlist(S).map(x => x.id);
     if (!S.songs.length) return `<h2>Songs</h2><div class="list"><div class="card">No songs yet. Write one from the Today tab. Creativity and inspiration make better songs; seeing shows refills inspiration.</div></div>`;
     return `<h2>Songs · ${S.songs.length}</h2><div class="list">${[...S.songs].sort((a, b) => b.quality - a.quality).map(s => `
       <div class="card"><div class="row"><b>${esc(s.title)}</b><span class="stars">${stars(s.quality)}</span></div>
-      <div class="row meter"><span>You ${s.player}/10 · Band ${S.band.length ? s.band + '/10' : '—'}</span>${set.includes(s.id) ? '<span class="tag">setlist</span>' : ''}</div>
-      ${btn('rehearse', 'Rehearse', null, { arg: s.id, off: !can })}</div>`).join('')}</div>
+      <div class="row meter"><span>You ${s.player}/10 · Band ${S.band.length ? s.band + '/10' : '—'}</span><span>${S.signature === s.id ? '<span class="tag" style="border-color:var(--lamp);color:var(--lamp)">🎶 signature hit</span> ' : ''}${set.includes(s.id) ? '<span class="tag">setlist</span>' : ''}</span></div>
+      ${(() => { const sg = (S.singles || []).find(x => x.songId === s.id); return sg ? `<p class="meter" style="margin:4px 0 0">📻 Single · ${sg.rank ? `now #${sg.rank}` : 'charts on rent day'}${sg.peak < 99 ? ` · peaked #${sg.peak}` : ''}</p>` : ''; })()}
+      <div class="grid" style="padding:0;margin-top:6px">${btn('rehearse', 'Rehearse', null, { arg: s.id, off: !can })}
+      ${(S.singles || []).some(x => x.songId === s.id) ? btn('noop', 'Single out', null, { off: true }) : btn('releaseSingle', 'Release as single', S.label ? 'Free with your label' : `$${D.SINGLE_PROMO} radio promo`, { arg: s.id, off: S.gameOver || S.day - S.lastSingleDay < D.SINGLE_GAP_DAYS || (!S.label && S.money < D.SINGLE_PROMO) })}</div></div>`).join('')}</div>
+      ${singlesCard()}
       ${albumCard()}
       <p class="log">Your 5 best songs make the setlist. Rehearsing alone raises "You"; with bandmates it raises "Band" too.</p>`;
   }
@@ -385,6 +395,18 @@
         ${btn('fire', 'Let go', 'The others get nervous', { arg: b.id })}</div></div>`; }).join('')}
       <p class="muted">${S.band.length ? 'Each bandmate has a technique, gear and cohesion score and a specialty genre. Members play best in their own genre, cohesion grows as you rehearse and gig together, and you can buy them better gear. Bandmates take an equal cut. Good gigs, tours and rehearsals keep them happy. Long gaps without gigs, missed rent and bad shows wear them down. Unhappy or outgrown members leave for other bands.' : S.kickedOut ? 'You got voted out of your last band. Recruit new players below, or join another band.' : 'Playing solo caps your shows. Recruit some players below.'}</p>
     </div>
+    ${S.reunionOffer ? `<h2>Reunion offer</h2><div class="list"><div class="card" style="border-color:var(--lamp)"><b>📨 ${esc(S.reunionOffer.name)} wants to get back together</b>
+      <p class="meter" style="margin:6px 0">It's been ${S.reunionOffer.yearsApart} years. Reuniting brings back whoever hasn't retired and swaps out your current lineup. For 2 years, shows draw ${Math.round((S.reunionOffer.mult - 1) * 100)}% bigger crowds and more fame.</p>
+      <div class="grid" style="padding:0">${btn('reunite', 'Get back together', null, { cls: 'gold', off: !!S.tour })}${btn('declineReunion', 'No thanks')}</div></div></div>` : ''}
+    <h2>Crew</h2><div class="list">
+      <div class="card"><div class="row"><b>🤝 ${D.STAFF.manager.name}</b><span class="tag">${S.staff && S.staff.manager ? 'hired' : '15% cut'}</span></div><p class="meter" style="margin:6px 0">${esc(D.STAFF.manager.desc)}</p>
+        ${S.staff && S.staff.manager ? btn('fireStaff', 'Let them go', null, { arg: 'manager' }) : btn('hire', 'Hire a manager', null, { arg: 'manager', off: S.gameOver || S.fame < 100 })}</div>
+      <div class="card"><div class="row"><b>🎚️ ${D.STAFF.soundTech.name}</b><span class="tag">$${D.soundTechSalary(S.fame).toLocaleString()}/week</span></div><p class="meter" style="margin:6px 0">${esc(D.STAFF.soundTech.desc)}</p>
+        ${S.staff && S.staff.soundTech ? btn('fireStaff', 'Let them go', null, { arg: 'soundTech' }) : btn('hire', 'Hire a sound tech', null, { arg: 'soundTech', off: S.gameOver || S.money < D.soundTechSalary(S.fame) * 2 })}</div>
+      <div class="card"><div class="row"><b>🚌 ${D.STAFF.bus.name}</b><span class="tag">${S.staff && S.staff.bus ? 'owned' : money(D.STAFF.bus.price)}</span></div><p class="meter" style="margin:6px 0">${esc(D.STAFF.bus.desc)}</p>
+        ${S.staff && S.staff.bus ? '' : btn('buy', 'Buy the bus', null, { arg: 'bus', off: S.gameOver || S.money < D.STAFF.bus.price })}</div>
+      ${S.band.length ? `<div class="card"><b>💔 Break up the band</b><p class="meter" style="margin:6px 0">Everyone goes their own way. Years later they might want a reunion, and nostalgia sells.</p>${btn('breakUp', 'Break up the band', null, { off: !!S.tour || S.gameOver })}</div>` : ''}
+    </div>
     <h2>Merch table</h2><div class="list"><div class="card">${S.merchUnlocked
       ? `<div class="row"><b>👕 Band T-shirts</b><span class="tag">${S.shirts} in stock</span></div>
         <p class="meter" style="margin:6px 0">Printing costs $${D.SHIRT.cost} a shirt. You sell them for <b>$${D.shirtPrice(S.fame)}</b> at every gig and tour show; the price goes up as you get more famous. ${S.shirtsSold} sold so far.</p>
@@ -415,6 +437,20 @@
       </div>`;
     document.body.appendChild(m);
     m.querySelector('#hClose').onclick = () => m.remove();
+  }
+
+  function awardsModal() {
+    if (document.querySelector('.modal.aw')) return;
+    const N = S.awardsNight;
+    const m = document.createElement('div'); m.className = 'modal aw';
+    m.innerHTML = `<div class="card" style="border-color:var(--lamp);text-align:center"><div style="font-size:40px">🏆</div><h3 style="margin:4px 0">${esc(D.AWARDS_NAME)}</h3>
+      <p class="meter" style="margin:0 0 10px">Year ${N.year} awards night</p>
+      ${N.results.map(r => `<div class="row" style="padding:6px 0;border-top:1px solid var(--edge);text-align:left"><span><b>${esc(r.cat)}</b><br><span class="meter">${esc(r.nominee)}</span></span><span style="color:${r.won ? 'var(--lamp)' : 'var(--dim)'};font-weight:700">${r.won ? '🏆 WON' : 'Nominated'}</span></div>`).join('')}
+      <p class="meter" style="margin:10px 0">Career trophies: ${S.awards.length}</p>
+      <button class="gold" style="width:100%;text-align:center">Back to work</button></div>`;
+    document.body.appendChild(m);
+    if (N.results.some(r => r.won)) A.sfx('fame');
+    m.querySelector('button').onclick = () => { m.remove(); act('seenAwards'); };
   }
 
   // ---------- The Daily Riff ----------
@@ -488,6 +524,8 @@
         <div><div class="kicker" style="margin-bottom:2px">World top 5</div>${chart(P.intl.world, P.intl.worldRank, 0, S.fame + (S.fameEU || 0))}
           <p style="font-size:11px;margin:3px 0 0;color:var(--faded)">You: #${P.intl.worldRank} in the world (${arrow(P.intl.worldMove)})</p></div>` : ''}
       </div>
+      ${P.feud ? `<div class="sect">Feud Watch</div><p style="font-size:14px;font-style:italic;margin:0 0 4px">“${esc(P.feud.quote)}”</p><p style="font-size:12px;margin:0;color:var(--faded)">— ${esc(P.feud.name)}, who ${P.feud.ahead ? 'are ahead of you on the charts this week' : 'are chasing you on the charts this week'}.</p>` : ''}
+      ${P.singles && P.singles.length ? `<div class="sect">Singles chart</div><table class="chart">${P.singles.map(e => `<tr class="${e.you ? 'you' : ''}"><td class="rk">${e.rank}</td><td class="nm"><span>"${esc(e.title)}" · ${esc(e.artist)}</span><i></i></td><td class="fm"></td></tr>`).join('')}</table>` : ''}
       <div class="sect" style="font-size:12px">Classifieds</div>
       <div class="ads">${ads.map(([t, b]) => `<div class="ad"><b>${esc(t)}</b>${esc(b)}</div>`).join('')}</div>
       <button class="fold">Fold the paper</button></div>`;
@@ -617,7 +655,7 @@
       return btn('travel', `${x.name}`, locked ? `Unlocks at ${x.fameReq} fame` : `${money(cost)} · ${fitWord(x.fit[S.genre])} ${S.genre}`,
         { arg: x.id, off: off || locked || S.slot > 2 || S.money < cost || S.energy < 1 || !!S.tour });
     }).join('');
-    return `<h2>${esc(c.name)}</h2><div class="list"><div class="card meter">The crowd here ${fitWord(c.fit[S.genre])} ${esc(S.genre)}. Tickets ${money(c.ticket)}.
+    return `<h2>${esc(c.name)}</h2><div class="list">${S.nemesis ? `<div class="card meter" style="border-color:var(--bad)">⚔️ Nemesis: ${esc(S.nemesis.name)} is playing ${esc((D.CITIES.find(x => x.id === S.nemesis.city) || {}).name || '')} this week${S.nemesis.city === S.city ? '. Shows here draw smaller crowds until they leave.' : '.'}</div>` : ''}<div class="card meter">The crowd here ${fitWord(c.fit[S.genre])} ${esc(S.genre)}. Tickets ${money(c.ticket)}.
       ${c.id !== 'nola' ? 'Rent back home is still due every 7 days.' : 'Home sweet cramped home.'}</div>
       ${!S.songs.length ? '<div class="card">Write at least one song before you can book a gig.</div>' : ''}${venues}</div>
       ${S.retired ? '' : tourPlanner()}
