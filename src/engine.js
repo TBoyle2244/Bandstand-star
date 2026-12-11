@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    workedDay: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -48,13 +48,55 @@
       const req = Math.round(base + i * (base * 0.4 + 15) * rng(s) * (i > 1 ? 1 : 0));
       s.pool.push(makeRecruit(s, pick(s, D.INSTRUMENTS.filter(x => x !== s.instrument)), req));
     }
+    refreshTours(s);
+  }
+
+  // ---- opening-act tours
+  function refreshTours(s) {
+    s.tourOffers = [];
+    const tiers = D.TOUR_TIERS.filter(t => s.fame >= t.minFame * 0.75);
+    if (!tiers.length) return;
+    const n = 3;
+    for (let i = 0; i < n; i++) {
+      const t = tiers[Math.max(0, tiers.length - 1 - (i === 2 ? 1 : 0))] || tiers[0];
+      const span = (lo, hi) => Math.round(lo + rng(s) * (hi - lo));
+      const days = span(...t.days);
+      const pool = D.CITIES.filter(c => c.tier >= Math.max(1, t.tier - 1) && c.tier <= t.tier);
+      const route = []; let last = null;
+      for (let d = 0; d < days; d++) { let c; do { c = pick(s, pool); } while (pool.length > 1 && c.id === last); route.push(c.id); last = c.id; }
+      const genre = rng(s) < 0.4 ? s.genre : pick(s, D.GENRES);
+      s.tourOffers.push({ id: 't' + (s.nextId++), headliner: `The ${pick(s, D.HEADLINER_A)} ${pick(s, D.HEADLINER_B)}`, genre, tier: t.tier,
+        minFame: t.minFame, days, route, venue: t.venue, cap: t.cap, pay: span(...t.pay), gas: span(...t.gas) });
+    }
+  }
+  function tourTick(s, log) {
+    const T = s.tour;
+    if (T.playedDay !== s.day - 1) {
+      T.missed += 1;
+      log.push(T.missed >= 2 ? `${T.headliner} kicked you off the tour after a second missed show.` : `You missed last night's show. ${T.headliner} is not happy. Miss another and you're off the tour.`);
+      if (T.missed >= 2) { s.fame = r1(Math.max(0, s.fame - 10)); s.tour = null; return; }
+    }
+    T.dayIndex += 1;
+    if (T.dayIndex >= T.days) {
+      const bonus = r1(T.days * 2 * T.tier);
+      s.fame = r1(s.fame + bonus); s.toursDone += 1; s.tour = null;
+      log.push(`🚐 Tour with ${T.headliner} is over! ${T.shows} shows, $${T.earned} earned. Bonus +${bonus} fame for finishing.`);
+      return;
+    }
+    if (s.money < T.gas) {
+      log.push(`You couldn't cover your $${T.gas} share of gas. You had to drop off ${T.headliner}'s tour.`);
+      s.fame = r1(Math.max(0, s.fame - 5)); s.tour = null; return;
+    }
+    s.money -= T.gas; T.gasPaid += T.gas;
+    s.city = T.route[T.dayIndex];
+    log.push(`Drove to ${city(s).name} with ${T.headliner}. Your share of gas: $${T.gas}.`);
   }
   const recruitPool = s => s.pool;
   const venuesHere = s => D.VENUES.filter(v => v.city === s.city);
   const gearMult = s => 0.8 + (s.gear.instrument - 1) * 0.06 + (s.gear.amp - 1) * 0.04;
 
   // Actions that use a time slot, and their energy cost
-  const SLOT_COST = { work: 3, write: 3, rehearse: 2, practice: 2, show: 1, gig: 4, travel: 1, listen: 0 };
+  const SLOT_COST = { tourShow: 3, work: 3, write: 3, rehearse: 2, practice: 2, show: 1, gig: 4, travel: 1, listen: 0 };
 
   function useSlot(s) { s.slot += 1; s.hunger = clamp(s.hunger - 1, 0, 10); s.hygiene = clamp(s.hygiene - 1, 0, 10); }
 
@@ -85,6 +127,7 @@
     s.hygiene = h.hygieneOnSleep && s.showerBrokenDay !== s.day - 1 ? 10 : clamp(s.hygiene - 1, 0, 10);
     if (h.insp) s.stats.inspiration = r1(clamp(s.stats.inspiration + h.insp, 0, 10));
     log.push(`Day ${s.day}. You wake up${s.hunger <= 2 ? ' starving' : ''}.`);
+    if (s.tour) tourTick(s, log);
     if (s.albums.length) {
       const roy = Math.round(royaltyTotal(s));
       if (roy > 0) { s.money += roy; log.push(`Album royalties: +$${roy}.`); }
@@ -161,13 +204,8 @@
 
   function setlist(s) { return [...s.songs].sort((a, b) => b.quality - a.quality).slice(0, 5); }
 
-  function gig(s, venueId, log) {
-    const v = D.VENUES.find(x => x.id === venueId);
-    if (!v || v.city !== s.city) return log.push("That venue isn't in this city."), null;
-    if (!s.songs.length) return log.push('You need at least one song to play a gig.'), null;
-    if (s.fame < v.minFame) return log.push(`${v.name} won't book you until you have ${v.minFame} fame.`), null;
-    if (s.stormDay === s.day) return log.push('The storm shut every club down tonight. Try tomorrow.'), null;
-    const c = city(s);
+  // How well you play tonight (about 0.3 bad to 1.3 great). fit = how much this crowd likes your genre.
+  function perform(s, fit) {
     const set = setlist(s);
     const hasBand = s.band.length > 0;
     let songScore = set.reduce((a, x) => a + x.quality / 5 * 0.55 + x.player / 10 * 0.25 + (hasBand ? x.band / 10 * 0.2 : 0.05), 0) / set.length;
@@ -178,8 +216,21 @@
     const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
     const buff = s.buff && s.buff.until >= s.day ? s.buff.bonus : 0;
-    const score = songScore * c.fit[s.genre] * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
     s.lastPracticeDay = s.day; if (buff) s.buff = null;
+    for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
+    return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff);
+  }
+  const verdictFor = score => score > 1 ? 'They went wild.' : score > 0.7 ? 'Solid show.' : score > 0.45 ? 'Polite applause.' : 'Rough night. The bartender turned the TV back on.';
+  function hallCheck(s, log) { if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); } }
+
+  function gig(s, venueId, log) {
+    const v = D.VENUES.find(x => x.id === venueId);
+    if (!v || v.city !== s.city) return log.push("That venue isn't in this city."), null;
+    if (!s.songs.length) return log.push('You need at least one song to play a gig.'), null;
+    if (s.fame < v.minFame) return log.push(`${v.name} won't book you until you have ${v.minFame} fame.`), null;
+    if (s.stormDay === s.day) return log.push('The storm shut every club down tonight. Try tomorrow.'), null;
+    const c = city(s);
+    const score = perform(s, c.fit[s.genre]);
     const draw = clamp(0.3 + s.fame / (v.minFame * 1.5 + 40), 0.1, 1) * clamp(0.6 + score * 0.5, 0.5, 1.1);
     const fest = s.festivalUntil >= s.day ? 1.5 : 1;
     const crowd = Math.max(1, Math.round(Math.min(v.cap, v.cap * draw * fest * (s.hygiene <= 0 ? 0.75 : 1))));
@@ -187,11 +238,29 @@
     const pay = Math.round(gross / (1 + s.band.length));
     const fameGain = r1((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score + 1);
     s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
-    for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
-    const verdict = score > 1 ? 'They went wild.' : score > 0.7 ? 'Solid show.' : score > 0.45 ? 'Polite applause.' : 'Rough night. The bartender turned the TV back on.';
-    log.push(`Gig at ${v.name}: ${crowd} people. ${verdict} Your cut: $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}. +${fameGain} fame.`);
-    if (!s.hallOfFame && s.fame >= D.FAME_HALL) { s.hallOfFame = true; log.push('🏆 You made the Hall of Fame!'); }
-    return { crowd, score: r1(score * 100) / 100, pay, fameGain };
+    log.push(`Gig at ${v.name}: ${crowd} people. ${verdictFor(score)} Your cut: $${pay}${s.band.length ? ` (split ${s.band.length + 1} ways)` : ''}. +${fameGain} fame.`);
+    hallCheck(s, log);
+    return { crowd, score: r1(score * 100) / 100, pay, fameGain, venue: { name: v.name, size: v.size, cap: v.cap } };
+  }
+
+  function tourShow(s, log) {
+    const T = s.tour;
+    if (T.playedDay === s.day) return log.push("You already played tonight's set."), null;
+    if (!s.songs.length) return log.push('You need songs to open a show.'), null;
+    const match = D.GENRE_MATCH[T.genre][s.genre];
+    const score = perform(s, match);
+    // Openers play to a half-full room that fills as people arrive for the headliner
+    const crowd = Math.max(1, Math.round(T.cap * clamp(0.3 + score * 0.35, 0.3, 0.85)));
+    const pay = Math.round(T.pay / (1 + s.band.length));
+    const fameGain = r1(((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score * match * 0.7) + 1);
+    const insp = 0.3;
+    s.money += pay; s.fame = r1(s.fame + fameGain); s.gigs += 1; s.bestCrowd = Math.max(s.bestCrowd, crowd);
+    s.stats.inspiration = r1(clamp(s.stats.inspiration + insp, 0, 10));
+    T.playedDay = s.day; T.shows += 1; T.earned += pay;
+    const fitNote = match >= 1 ? '' : match >= 0.8 ? ` Their ${T.genre} fans warmed up to you.` : ` A ${T.genre} crowd wasn't sure what to make of you.`;
+    log.push(`Opened for ${T.headliner} in ${city(s).name}: ${crowd.toLocaleString()} people. ${verdictFor(score)}${fitNote} Your cut: $${pay}. +${fameGain} fame. Watching them play: +${insp} inspiration.`);
+    hallCheck(s, log);
+    return { crowd, score: r1(score * 100) / 100, pay, fameGain, venue: { name: `${city(s).name} ${T.venue} · opening for ${T.headliner}`, size: T.venue, cap: T.cap } };
   }
 
   function doAction(state, id, arg) {
@@ -204,6 +273,30 @@
     if (id === 'choose') { choose(s, arg, log); return done(); }
     if (s.event && id !== 'buy') { log.push('Decide on the event first.'); return done(); }
     if (id === 'sleep') { sleep(s, log); return done(); }
+    const TOUR_BLOCK = { work: "You can't work shifts while you're on the road.", gig: "You're booked as an opener this week. No side gigs.",
+      travel: 'The tour decides where you go next.', show: 'You see the headliner every night already.', move: "You can't move apartments from the road.",
+      record: 'No studio time while you are on tour.', tourAccept: "You're already on a tour." };
+    if (s.tour && TOUR_BLOCK[id]) { log.push(TOUR_BLOCK[id]); return done(); }
+    if (id === 'tourQuit') {
+      if (!s.tour) { log.push("You're not on a tour."); return done(); }
+      log.push(`You left ${s.tour.headliner}'s tour early. Word gets around: -8 fame.`);
+      s.fame = r1(Math.max(0, s.fame - 8)); s.tour = null; return done();
+    }
+    if (id === 'tourAccept') {
+      const o = s.tourOffers.find(x => x.id === arg);
+      if (!o) { log.push('That tour offer is gone.'); return done(); }
+      if (s.fame < o.minFame) { log.push(`${o.headliner} wants an opener with ${o.minFame} fame.`); return done(); }
+      if (!s.van) { log.push('You need a van to go on tour. Check the shop.'); return done(); }
+      if (!s.songs.length) { log.push('Write some songs before you go on tour.'); return done(); }
+      if (s.slot !== 0) { log.push('Tours leave in the morning.'); return done(); }
+      if (s.money < o.gas) { log.push(`You need $${o.gas} for your share of gas on the first drive.`); return done(); }
+      s.money -= o.gas;
+      s.tour = { ...o, dayIndex: 0, playedDay: 0, missed: 0, shows: 0, earned: 0, gasPaid: o.gas };
+      s.tourOffers = s.tourOffers.filter(x => x.id !== o.id);
+      s.city = o.route[0];
+      log.push(`🚐 You're opening for ${o.headliner} on a ${o.days}-show tour! First stop: ${city(s).name}. Gas share: $${o.gas}.`);
+      return done();
+    }
     if (id === 'move') {
       const h = D.HOMES.find(x => x.id === arg);
       if (!h || h.id === s.home) { log.push('Pick a different place.'); return done(); }
@@ -315,6 +408,13 @@
         log.push(`Caught a local band for $${c.ticket}. Inspiration +${gain}, and you're fired up: +12% on your next gig.`);
         break;
       }
+      case 'tourShow': {
+        if (!s.tour) { log.push("You're not on a tour."); return done(); }
+        if (s.slot !== 2) { log.push('The doors open at night.'); return done(); }
+        result = tourShow(s, log);
+        if (!result) return done();
+        break;
+      }
       case 'gig': {
         if (s.slot !== 2) { log.push('Gigs happen at night.'); return done(); }
         result = gig(s, arg, log);
@@ -386,6 +486,6 @@
     } catch { return null; }
   }
 
-  const API = { travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

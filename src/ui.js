@@ -13,7 +13,7 @@
   function load() { try { return E.loadGame(localStorage.getItem(KEY)); } catch (e) { return null; } }
 
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
-    billboard: 'fame', record: 'fame', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
+    billboard: 'fame', record: 'fame', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
   function act(id, arg) {
     const before = S;
@@ -42,7 +42,7 @@
     'Stadium': { wall: '#101a3a', floor: '#0e1a10', stageH: 40, lights: ['#ffffff', '#ff4f8b', '#5fd39a', '#7fb4ff', '#ffb648'], deco: 'sky' },
   };
   function showGig(res, venueId) {
-    const v = D.VENUES.find(x => x.id === venueId), L = VENUE_LOOK[v.size];
+    const v = res.venue, L = VENUE_LOOK[v.size] || VENUE_LOOK.Club;
     const line = S.log[0].replace(/^D\d+ /, '');
     const set = E.setlist(S), band = [{ name: S.name, instrument: S.instrument }, ...S.band];
     const fill = res.crowd / v.cap, hype = Math.min(1.3, res.score), DUR = 6500;
@@ -56,7 +56,7 @@
     document.body.appendChild(m);
     const cv = m.querySelector('#gCv'), g = cv.getContext('2d'), W = 160, H = 110; cv.width = W; cv.height = H;
     // crowd sprites: count scales with crowd, capped for drawing
-    let seed = hash(venueId + S.day); const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+    let seed = hash(String(venueId || v.name) + S.day); const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
     const nFans = Math.max(1, Math.min(res.crowd, Math.round(Math.min(70, 6 + 64 * Math.sqrt(fill)))));
     const shirts = ['#ff4f8b', '#5fd39a', '#7fb4ff', '#ffb648', '#f3ecdc', '#c88bff', '#2b2b2b', '#7a1f2b'];
     const skins = ['#f1c7a0', '#c98f63', '#8d5a3b', '#5c3a26', '#e0ac7e'];
@@ -243,14 +243,22 @@
   function dayTab() {
     const late = S.slot > 2, night = S.slot === 2, off = S.gameOver;
     const e = S.energy;
-    return `<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
-      ${btn('jobs', 'Work a shift', S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day })}
+    const T = S.tour;
+    const tourBox = T ? `<div class="list" style="margin-top:12px"><div class="card" style="border-color:var(--lamp)">
+      <div class="row"><b>🚐 Opening for ${esc(T.headliner)}</b><span class="tag">${esc(T.genre)}</span></div>
+      <p class="meter" style="margin:6px 0">Show ${T.dayIndex + 1} of ${T.days} · tonight: ${esc(city().name)} ${esc(T.venue)} · $${Math.round(T.pay / (1 + S.band.length))} your cut · gas $${T.gas}/drive${T.missed ? ' · ⚠️ missed 1 show' : ''}</p>
+      <p class="meter" style="margin:0 0 8px">Next stops: ${T.route.slice(T.dayIndex + 1).map(id => esc(D.CITIES.find(c => c.id === id).name)).join(' → ') || 'last show!'}</p>
+      ${btn('tourShow', T.playedDay === S.day ? 'Set played ✓' : 'Play opening set', night ? '3 energy' : 'Doors open at night', { cls: night && T.playedDay !== S.day ? 'hot' : '', off: off || !night || T.playedDay === S.day || e < 3 })}
+      </div></div>` : '';
+    const tourOff = !!T;
+    return `${tourBox}<h2>${late ? 'Lights out' : D.SLOTS[S.slot]}</h2><div class="grid">
+      ${btn('jobs', 'Work a shift', tourOff ? 'Not on tour' : S.workedDay === S.day ? 'Done for today' : `~$${S.slot === 2 ? 60 : 45} · 1 a day · 3 energy`, { off: off || late || e < 3 || S.workedDay === S.day || tourOff })}
       ${btn('write', 'Write a song', 'Uses inspiration · 3 energy', { off: off || late || e < 3 })}
       ${btn('goto', 'Rehearse', S.songs.length ? 'Pick a song · 2 energy' : 'Write a song first', { arg: 'songs', off: off || late || !S.songs.length })}
       ${btn('practice', 'Practice', '+technique, smoother songs · 2 energy', { off: off || late || e < 2 })}
       ${btn('listen', 'Listen to records', '+inspiration · no energy', { off: off || late })}
-      ${btn('goto', 'Play a gig', night ? 'Pick a venue · 4 energy' : 'Night only', { arg: 'city', cls: night ? 'hot' : '', off: off || !night || !S.songs.length })}
-      ${btn('show', 'See a show', night ? `$${city().ticket} · +inspiration, fired up` : 'Night only', { off: off || !night })}
+      ${tourOff ? btn('tourQuit', 'Leave the tour', 'Costs 8 fame', { off }) : btn('goto', 'Play a gig', night ? 'Pick a venue · 4 energy' : 'Night only', { arg: 'city', cls: night ? 'hot' : '', off: off || !night || !S.songs.length })}
+      ${btn('show', 'See a show', night ? `$${city().ticket} · +inspiration, fired up` : 'Night only', { off: off || !night || tourOff })}
       ${btn('shower', 'Shower', S.city === 'nola' ? 'Free at home' : '$25 motel', { off })}
       ${btn('sleep', 'Sleep', 'Next day · full energy', { cls: late ? 'gold' : '', off })}
     </div>
@@ -331,21 +339,40 @@
         ${btn('move', S.home === h.id ? 'You live here' : `Move in · ${money(h.fee)}`, null, { arg: h.id, off: S.home === h.id || S.money < h.fee || S.gameOver })}</div>`).join('')}</div>`;
   }
 
+  function tourOffers() {
+    if (S.tour) return `<h2>On tour</h2><div class="list"><div class="card meter">You're opening for ${esc(S.tour.headliner)}. The tour picks your next city.</div></div>`;
+    const offers = S.tourOffers || [];
+    if (!offers.length) return `<h2>Opening-act tours</h2><div class="list"><div class="card meter">Headliners start calling once you reach about 30 fame. New offers come in each week.</div></div>`;
+    const matchWord = m => m >= 1 ? 'Same genre: their fans will love you' : m >= 0.8 ? 'Close enough: fans should warm up' : 'Tough crowd for your sound';
+    return `<h2>Opening-act tours</h2><div class="list">${offers.map(o => {
+      const cut = Math.round(o.pay / (1 + S.band.length)), m = D.GENRE_MATCH[o.genre][S.genre];
+      const rentWeeks = Math.floor((((S.day - 1) % 7) + o.days) / 7);
+      const net = cut * o.days - o.gas * o.days - rentWeeks * E.home(S).rent;
+      const why = S.fame < o.minFame ? `Needs ${o.minFame} fame` : !S.van ? 'Needs a van (Shop)' : S.slot !== 0 ? 'Tours leave in the morning' : S.money < o.gas ? `Need $${o.gas} for gas` : '';
+      return `<div class="card"><div class="row"><b>${esc(o.headliner)}</b><span class="tag">${esc(o.genre)}</span></div>
+        <p class="meter" style="margin:6px 0 2px">${o.days} shows in ${o.venue.toLowerCase()}s · ${o.route.map(id => esc(D.CITIES.find(c => c.id === id).name)).join(' → ')}</p>
+        <p class="meter" style="margin:0 0 2px">Pay $${cut}/show (your cut) · your gas share $${o.gas}/day · ${matchWord(m)}</p>
+        <p class="meter" style="margin:0 0 8px">After gas${rentWeeks ? ' and rent' : ''}, about ${net >= 0 ? '+' : '−'}$${Math.abs(net).toLocaleString()} before food. No day job while you're gone.</p>
+        ${btn('tourAccept', why || 'Join the tour', null, { arg: o.id, cls: why ? '' : 'gold', off: !!why || S.gameOver })}</div>`;
+    }).join('')}</div>`;
+  }
+
   function cityTab() {
     const c = city(), night = S.slot === 2, off = S.gameOver;
     const fitWord = f => f >= 1.25 ? 'loves' : f >= 1.1 ? 'likes' : f >= 0.95 ? 'is fine with' : 'is cold on';
     const venues = E.venuesHere(S).map(v => `<div class="card"><div class="row"><b>${esc(v.name)}</b><span class="tag">${v.size} · ${v.cap.toLocaleString()}</span></div>
       ${btn('gig', v.minFame > S.fame ? `Needs ${v.minFame} fame` : night ? 'Play tonight' : 'Gigs at night', null,
-        { arg: v.id, cls: night && v.minFame <= S.fame ? 'hot' : '', off: off || !night || v.minFame > S.fame || !S.songs.length || S.energy < 4 })}</div>`).join('');
+        { arg: v.id, cls: night && v.minFame <= S.fame ? 'hot' : '', off: off || !night || v.minFame > S.fame || !S.songs.length || S.energy < 4 || !!S.tour })}</div>`).join('');
     const trips = D.CITIES.filter(x => x.id !== c.id).map(x => {
       const cost = E.travelCost(S, x);
       const locked = x.fameReq > S.fame;
       return btn('travel', `${x.name}`, locked ? `Unlocks at ${x.fameReq} fame` : `${money(cost)} · ${fitWord(x.fit[S.genre])} ${S.genre}`,
-        { arg: x.id, off: off || locked || S.slot > 2 || S.money < cost || S.energy < 1 });
+        { arg: x.id, off: off || locked || S.slot > 2 || S.money < cost || S.energy < 1 || !!S.tour });
     }).join('');
     return `<h2>${esc(c.name)}</h2><div class="list"><div class="card meter">The crowd here ${fitWord(c.fit[S.genre])} ${esc(S.genre)}. Tickets ${money(c.ticket)}.
       ${c.id !== 'nola' ? 'Rent back home is still due every 7 days.' : 'Home sweet cramped home.'}</div>
       ${!S.songs.length ? '<div class="card">Write at least one song before you can book a gig.</div>' : ''}${venues}</div>
+      ${tourOffers()}
       <h2>Hit the road</h2><div class="grid">${trips}</div>`;
   }
 

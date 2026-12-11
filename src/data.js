@@ -151,3 +151,24 @@ const DRINKS = [
   { name: 'Iced mocha', recipe: ['Ice', 'Chocolate', 'Espresso', 'Cold milk'] },
 ];
 Object.assign(DATA, { HOMES, VAN, albumCost, billboardCost, JOBS, INGREDIENTS, DRINKS });
+
+// ---- v1.3: opening-act tours
+// How well a headliner's crowd takes to your genre (row = headliner genre, col = yours)
+const GENRE_MATCH = {
+  Rock:  { Rock: 1, Punk: 0.85, Metal: 0.85, Blues: 0.85, Funk: 0.7 },
+  Punk:  { Rock: 0.85, Punk: 1, Metal: 0.8, Blues: 0.55, Funk: 0.6 },
+  Metal: { Rock: 0.85, Punk: 0.8, Metal: 1, Blues: 0.55, Funk: 0.5 },
+  Blues: { Rock: 0.85, Punk: 0.55, Metal: 0.55, Blues: 1, Funk: 0.85 },
+  Funk:  { Rock: 0.7, Punk: 0.6, Metal: 0.5, Blues: 0.85, Funk: 1 },
+};
+const HEADLINER_A = ['Velvet', 'Rusted', 'Midnight', 'Copper', 'Hollow', 'Electric', 'Gator', 'Saint', 'Thunder', 'Bayou',
+  'Broken', 'Golden', 'Static', 'Wild', 'Iron', 'Crooked', 'Neon', 'Sugar', 'Ghost', 'Lone Star'];
+const HEADLINER_B = ['Kings', 'Saints', 'Riot', 'Hounds', 'Prophets', 'Mavericks', 'Engines', 'Choir', 'Wolves', 'Daughters',
+  'Outlaws', 'Machine', 'Revival', 'Parade', 'Brothers', 'Cartel', 'Swamp Rats', 'Society', 'Comets', 'Undertow'];
+// What each level of headliner offers. Tier = which cities the tour hits.
+const TOUR_TIERS = [
+  { tier: 1, minFame: 40, venue: 'Theater', cap: 700, days: [3, 6], pay: [70, 160], gas: [35, 60] },
+  { tier: 2, minFame: 200, venue: 'Arena', cap: 4000, days: [4, 9], pay: [250, 700], gas: [55, 100] },
+  { tier: 3, minFame: 600, venue: 'Stadium', cap: 20000, days: [6, 14], pay: [1200, 4000], gas: [90, 160] },
+];
+Object.assign(DATA, { GENRE_MATCH, HEADLINER_A, HEADLINER_B, TOUR_TIERS });
