@@ -1,6 +1,6 @@
 // Bandstand Star — phone UI
 (function () {
-  const D = window.BS_DATA, E = window.BS_ENGINE, A = window.BS_AUDIO;
+  const D = window.BS_DATA, E = window.BS_ENGINE, A = window.BS_AUDIO, P = window.BS_SHOW;
   const KEY = 'bandstand-star-save-v1';
   let S = null, tab = 'day', pending = null, setup = { name: '', instrument: 'Guitar', genre: 'Rock' };
   const $ = id => document.getElementById(id);
@@ -15,9 +15,9 @@
   const SFX = { work: 'cash', write: 'write', rehearse: 'rehearse', practice: 'practice', listen: 'write', sleep: 'sleep', buy: 'buy', move: 'buy',
     billboard: 'fame', record: 'fame', releaseSingle: 'write', hire: 'buy', fireStaff: 'bad', breakUp: 'gameover', reunite: 'fame', declineReunion: 'tap', seenAwards: null, planTour: 'travel', legendShow: null, buyShirts: 'buy', signLabel: 'fame', memberGear: 'buy', readPaper: null, joinBand: 'fame', fire: 'bad', tourAccept: 'travel', tourQuit: 'bad', travel: 'travel', show: 'crowd', recruit: 'fame', shower: 'pour', choose: 'tap' };
   const strip = x => { const { log, ...rest } = x; return JSON.stringify(rest); };
-  function act(id, arg) {
+  function act(id, arg, show) {
     const before = S;
-    const r = E.doAction(S, id, arg);
+    const r = E.doAction(S, id, arg, show);
     S = r.state; save();
     if (strip(before) === strip(S)) A.sfx('bad');
     else if (r.result) { /* gig sounds play at the end of the animation */ }
@@ -25,7 +25,7 @@
     else if (S.event && !before.event) A.sfx('event');
     else A.sfx(SFX[id] || 'tap', id === 'show' ? 0.4 : undefined);
     if ([50, 200, 600, D.FAME_HALL].some(t => before.fame < t && S.fame >= t)) setTimeout(() => A.sfx('fame'), 1200);
-    if (r.result) showGig(r.result, arg);
+    if (r.result) showGig(r.result, arg, show);
     else if (r.log.length) toast(r.log.join(' '));
     render();
   }
@@ -41,20 +41,11 @@
     'Arena': { wall: '#0c0a18', floor: '#0a0812', stageH: 38, lights: ['#ff4f8b', '#5fd39a', '#7fb4ff', '#ffb648'], deco: 'screens' },
     'Stadium': { wall: '#101a3a', floor: '#0e1a10', stageH: 40, lights: ['#ffffff', '#ff4f8b', '#5fd39a', '#7fb4ff', '#ffb648'], deco: 'sky' },
   };
-  function showGig(res, venueId) {
-    const v = res.venue, L = VENUE_LOOK[v.size] || VENUE_LOOK.Club;
-    const line = S.log[0].replace(/^D\d+ /, '');
-    const set = E.setlist(S), band = [{ name: S.name, instrument: S.instrument }, ...S.band];
-    const fill = res.crowd / v.cap, hype = Math.min(1.3, res.score), DUR = 6500;
-    const m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = `<div class="card" style="padding:8px">
-      <div class="row" style="padding:2px 4px 6px"><b style="color:var(--lamp)">${esc(v.name)}</b><span class="meter" id="gNow"></span></div>
-      <canvas id="gCv" style="display:block;width:100%;aspect-ratio:16/11;image-rendering:pixelated;border:3px solid var(--edge);background:#000"></canvas>
-      <div id="gOut" style="min-height:96px;padding:8px 4px 0"><div class="meter">Crowd</div>
-        <div style="height:10px;background:#0c0814;border:2px solid var(--edge)"><b id="gBar" style="display:block;height:100%;width:0;background:var(--neon)"></b></div>
-        <button id="gSkip" style="width:100%;text-align:center;margin-top:10px">Skip</button></div></div>`;
-    document.body.appendChild(m);
-    const cv = m.querySelector('#gCv'), g = cv.getContext('2d'), W = 160, H = 110; cv.width = W; cv.height = H;
+  // The pixel room: band, lights and crowd. scene.hype (0-1.3) sets how wild the crowd gets.
+  function makeScene(cv, res, venueId, H) {
+    const v = res.venue, L = VENUE_LOOK[v.size] || VENUE_LOOK.Club, band = [{ name: S.name, instrument: S.instrument }, ...S.band];
+    const fill = res.crowd / v.cap, scene = { hype: Math.min(1.3, res.score) };
+    const g = cv.getContext('2d'), W = 160; cv.width = W; cv.height = H;
     // crowd sprites: count scales with crowd, capped for drawing
     let seed = hash(String(venueId || v.name) + S.day); const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
     const nFans = Math.max(1, Math.min(res.crowd, Math.round(Math.min(70, 6 + 64 * Math.sqrt(fill)))));
@@ -62,11 +53,11 @@
     const skins = ['#f1c7a0', '#c98f63', '#8d5a3b', '#5c3a26', '#e0ac7e'];
     const fans = Array.from({ length: nFans }, (_, i) => ({ x: 4 + rnd() * (W - 10), y: L.stageH + 26 + rnd() * (H - L.stageH - 32),
       shirt: shirts[Math.floor(rnd() * shirts.length)], skin: skins[Math.floor(rnd() * skins.length)], ph: rnd() * 6.28,
-      jumper: rnd() < hype * 0.8, leaver: hype < 0.45 && rnd() < 0.35, arrive: rnd() * 0.5 }))
+      wild: rnd(), leaver: scene.hype < 0.45 && rnd() < 0.35, arrive: rnd() * 0.5 }))
       .sort((a, b) => a.y - b.y);
-    let t0 = performance.now(), raf, ended = false, songIdx = -1;
-    const bpm = { Rock: 124, Punk: 172, Metal: 140, Blues: 92, Funk: 104 }[S.genre] || 120;
+    const bpm = P.bpmFor(S.genre);
     function draw(t, p) {
+      const hype = scene.hype;
       const beat = t * bpm / 60 * Math.PI;
       // room
       g.fillStyle = L.wall; g.fillRect(0, 0, W, H);
@@ -95,21 +86,40 @@
       for (let i = 0; i < 4; i++) { const k = (t * 0.7 + i / 4) % 1; const nx = step + ((i * 53) % (W - 2 * step)); g.fillRect(nx, L.stageH - 22 - k * 20, 2, 2); g.fillRect(nx + 2, L.stageH - 26 - k * 20, 1, 5); }
       // crowd
       for (const f of fans) {
+        const jumper = f.wild < hype * 0.8;
         if (p < f.arrive * 0.6) continue;
         let x = f.x, y = f.y;
         if (f.leaver && p > 0.55) x += (p - 0.55) * 400 * (f.x > W / 2 ? 1 : -1);
-        if (f.jumper && !f.leaver) y -= Math.max(0, Math.sin(beat * 1 + f.ph)) * (2 + hype * 3);
+        if (jumper && !f.leaver) y -= Math.max(0, Math.sin(beat * 1 + f.ph)) * (2 + hype * 3);
         else y -= Math.max(0, Math.sin(beat * 0.5 + f.ph)) * 0.8;
         g.fillStyle = f.skin; g.fillRect(x + 1, y, 3, 3);
         g.fillStyle = f.shirt; g.fillRect(x, y + 3, 5, 4);
-        if (f.jumper && !f.leaver && Math.sin(beat + f.ph) > 0) { g.fillStyle = f.skin; g.fillRect(x - 1, y - 2, 1, 3); g.fillRect(x + 5, y - 2, 1, 3); }
+        if (jumper && !f.leaver && Math.sin(beat + f.ph) > 0) { g.fillStyle = f.skin; g.fillRect(x - 1, y - 2, 1, 3); g.fillRect(x + 5, y - 2, 1, 3); }
         g.fillStyle = '#1f3a6e'; g.fillRect(x + 1, y + 7, 1, 2); g.fillRect(x + 3, y + 7, 1, 2);
       }
     }
+    scene.draw = draw;
+    return scene;
+  }
+  function showGig(res, venueId, show) {
+    const v = res.venue;
+    const line = S.log[0].replace(/^D\d+ /, '');
+    const set = E.setlist(S);
+    const fill = res.crowd / v.cap, hype = Math.min(1.3, res.score), DUR = 6500;
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card" style="padding:8px">
+      <div class="row" style="padding:2px 4px 6px"><b style="color:var(--lamp)">${esc(v.name)}</b><span class="meter" id="gNow"></span></div>
+      <canvas id="gCv" style="display:block;width:100%;aspect-ratio:16/11;image-rendering:pixelated;border:3px solid var(--edge);background:#000"></canvas>
+      <div id="gOut" style="min-height:96px;padding:8px 4px 0"><div class="meter">Crowd</div>
+        <div style="height:10px;background:#0c0814;border:2px solid var(--edge)"><b id="gBar" style="display:block;height:100%;width:0;background:var(--neon)"></b></div>
+        <button id="gSkip" style="width:100%;text-align:center;margin-top:10px">Skip</button></div></div>`;
+    document.body.appendChild(m);
+    const scene = makeScene(m.querySelector('#gCv'), res, venueId, 110);
+    let t0 = performance.now(), raf, ended = false, songIdx = -1;
     function frame(now) {
       if (!document.body.contains(m)) return;
       const t = (now - t0) / 1000, p = ended ? 1 : Math.min(1, (now - t0) / DUR);
-      draw(t, p);
+      scene.draw(t, p);
       if (!ended) {
         const idx = Math.min(set.length - 1, Math.floor(p * set.length));
         if (idx !== songIdx) { songIdx = idx; m.querySelector('#gNow').textContent = `♪ ${set[idx].title} (${idx + 1}/${set.length})`; }
@@ -121,16 +131,140 @@
     function end() {
       if (ended) return; ended = true;
       A.sfx('crowd', Math.min(1, fill * hype)); setTimeout(() => A.sfx('cash'), 900);
-      m.querySelector('#gNow').textContent = 'Encore!';
+      m.querySelector('#gNow').textContent = 'Good night!';
       m.querySelector('#gOut').innerHTML = `<p style="margin:0 0 4px">${esc(line)}</p>
-        <p class="meter" style="margin:0 0 8px">Crowd ${res.crowd.toLocaleString()} / ${v.cap.toLocaleString()} · Show rating ${Math.round(res.score * 100)}</p>
+        <p class="meter" style="margin:0 0 8px">Crowd ${res.crowd.toLocaleString()} / ${v.cap.toLocaleString()} · Show rating ${Math.round(res.score * 100)}${show ? ` · Timing ${Math.round(show.groove * 100)}%` : ''}</p>
         <p class="meter" style="margin:0 0 8px">📰 The Daily Riff reviews this show tomorrow morning, after you sleep.</p>
         <button class="gold" style="width:100%;text-align:center">Load out</button>`;
       m.querySelector('#gOut button').onclick = () => { cancelAnimationFrame(raf); m.remove(); };
     }
     m.querySelector('#gSkip').onclick = () => end();
-    A.sfx('crowd', 0.15);
+    if (show) end(); else A.sfx('crowd', 0.15);
     raf = requestAnimationFrame(frame);
+  }
+
+  // ---------- play the show yourself ----------
+  const SHOWS = ['gig', 'tourShow', 'legendShow'];
+  function preShow(id, arg) {
+    // Try the show on a copy first: if you can't play tonight, act() explains why.
+    const dry = E.doAction(S, id, arg).result;
+    if (!dry) return act(id, arg);
+    const opening = id === 'tourShow' && S.tour.kind !== 'headline';
+    let order = E.showOrder(S);
+    const m = document.createElement('div'); m.className = 'modal';
+    document.body.appendChild(m);
+    const song = i => S.songs.find(x => x.id === i);
+    function draw() {
+      const f = E.setFlow(S, order), pct = Math.round(f.bonus * 1000) / 10;
+      const n = order.length;
+      m.innerHTML = `<div class="card" style="max-height:92vh;overflow:auto"><h3>Tonight's set</h3>
+        <p class="meter" style="margin:0 0 8px">${esc(dry.venue.name)}</p>
+        ${order.map((x, i) => `<div class="row setrow"><div><small>${n > 1 && i === 0 ? 'Opener' : n > 1 && i === n - 1 ? 'Closer' : `Song ${i + 1}`}</small>${esc(song(x).title)}<br><span class="stars">${stars(song(x).quality)}</span></div>
+          ${n > 1 ? `<span class="mv"><button data-up="${i}" aria-label="Move ${esc(song(x).title)} up" ${i ? '' : 'disabled'}>▲</button><button data-dn="${i}" aria-label="Move ${esc(song(x).title)} down" ${i < n - 1 ? '' : 'disabled'}>▼</button></span>` : ''}</div>`).join('')}
+        ${n > 1 ? `<p class="meter" style="margin:8px 0">Song order: <b style="color:var(--${pct < 0 ? 'bad' : 'moss'})">${pct >= 0 ? '+' : ''}${pct}%</b>. ${f.stale ? 'You closed with this song last show, so it counts for less.' : 'Open strong and save your best for last.'}</p>` : ''}
+        <button class="hot" id="psPlay" style="width:100%;text-align:center">Play the show<small class="muted" style="display:block">Tap along to the beat, about 25 seconds</small></button>
+        <div class="grid" style="padding:0;margin-top:8px"><button id="psQuick">Quick show<small>Average night, no tapping</small></button><button id="psBack" style="text-align:center">Back</button></div></div>`;
+      const swap = (i, j) => { [order[i], order[j]] = [order[j], order[i]]; A.sfx('tap'); draw(); };
+      m.querySelectorAll('[data-up]').forEach(b => b.onclick = () => swap(+b.dataset.up, +b.dataset.up - 1));
+      m.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => swap(+b.dataset.dn, +b.dataset.dn + 1));
+      m.querySelector('#psBack').onclick = () => m.remove();
+      m.querySelector('#psQuick').onclick = () => { m.remove(); act(id, arg); };
+      m.querySelector('#psPlay').onclick = () => { m.remove(); playShow(dry, arg, order, opening, show => act(id, arg, show)); };
+    }
+    draw();
+  }
+
+  function playShow(dry, venueId, order, opening, cb) {
+    const COL = ['#ff4f8b', '#ffb648', '#5fd39a'], KEYS = { ArrowLeft: 0, ArrowDown: 1, ArrowRight: 2, a: 0, s: 1, d: 2 };
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="card live"><div class="row" style="padding:2px 4px 6px"><b id="lvSong" style="color:var(--lamp)"></b><span class="meter" id="lvInfo"></span></div>
+      <canvas id="lvCv" style="display:block;width:100%;aspect-ratio:160/88;image-rendering:pixelated;border:3px solid var(--edge);border-bottom:0;background:#000"></canvas>
+      <canvas id="lvHw" style="display:block;width:100%;height:180px;border:3px solid var(--edge);background:#0c0814"></canvas>
+      <div class="pads">${COL.map((c, i) => `<button data-lane="${i}" aria-label="Lane ${i + 1}" style="border-color:${c}"></button>`).join('')}</div>
+      <button id="lvSkip" style="width:100%;text-align:center;margin-top:8px">Skip the rest</button></div>`;
+    document.body.appendChild(m);
+    const scene = makeScene(m.querySelector('#lvCv'), dry, venueId, 88), hw = m.querySelector('#lvHw'), g = hw.getContext('2d');
+    const dpr = Math.min(3, window.devicePixelRatio || 1), W = hw.clientWidth, H = hw.clientHeight, LINE = H - 26, LEAD = 1.4, laneW = W / P.LANES;
+    hw.width = W * dpr; hw.height = H * dpr; g.scale(dpr, dpr);
+    const info = m.querySelector('#lvInfo'), pads = [...m.querySelectorAll('[data-lane]')], songs = P.playable(order).map(i => S.songs.find(x => x.id === i));
+    const flash = [0, 0, 0]; let all = [], strays = 0, streak = 0, idx = -1, cur = null, encore = false, over = false, word = null, last = performance.now(), begun = last;
+
+    function startSong(song, isEncore) {
+      cur = { ...P.makeChart(S.genre, hash(song.id + song.title) + S.day * 7919 + (isEncore ? 1 : 0), isEncore), win: P.windowFor(song.player, isEncore) };
+      all.push(...cur.notes); streak = 0;
+      m.querySelector('#lvSong').textContent = `${isEncore ? 'Encore: ' : ''}♪ ${song.title}`;
+      cur.t0 = A.startSong(S.genre, hash(song.title) % 7 - 3);
+    }
+    function nextSong() {
+      idx++;
+      if (idx < songs.length) return startSong(songs[idx], false);
+      cur = null;
+      if (encore) return finishShow(false);
+      const gv = P.groove(all, strays);
+      if (!E.canEncore(gv, opening)) return finishShow(false);
+      askEncore(gv);
+    }
+    let setGroove = null;
+    function askEncore(gv) {
+      setGroove = gv; A.sfx('crowd', 0.9);
+      const ask = document.createElement('div'); ask.className = 'modal'; ask.style.zIndex = 10;
+      ask.innerHTML = `<div class="card"><h3>They want one more!</h3><p>Nail the encore and the whole show goes down better (+5%). Blow it and that's what people remember (−5%). It's faster and less forgiving.</p>
+        <div class="grid" style="padding:0"><button class="hot" id="enYes" style="text-align:center">Play the encore</button><button id="enNo" style="text-align:center">Say good night</button></div></div>`;
+      m.appendChild(ask);
+      ask.querySelector('#enNo').onclick = () => { ask.remove(); finishShow(false); };
+      ask.querySelector('#enYes').onclick = () => { ask.remove(); encore = true; all = []; strays = 0; startSong(songs[songs.length - 1], true); };
+    }
+    function finishShow(skipped) {
+      if (over) return; over = true;
+      const rest = []; // skipping: songs you never got to count as average
+      if (skipped && !encore) for (let i = idx + 1; i < songs.length; i++) rest.push(...P.makeChart(S.genre, hash(songs[i].id + songs[i].title) + S.day * 7919).notes);
+      const gv = setGroove !== null ? setGroove : P.groove([...all, ...rest], strays, skipped);
+      document.removeEventListener('keydown', onKey); A.endSong(); m.remove();
+      cb({ groove: gv, order, encore: encore ? P.groove(all, strays, skipped) : null });
+    }
+    function press(lane) {
+      if (over || !cur) return;
+      const now = performance.now(), t = (now - cur.t0) / 1000;
+      const n = P.tap(cur.notes, lane, t, cur.win);
+      if (n) { streak++; flash[lane] = now; word = { t: now, s: n.hit === 'perfect' ? 'PERFECT' : 'GOOD', c: n.hit === 'perfect' ? '#5fd39a' : '#ffb648' }; A.sfx('tap'); }
+      else if (t > cur.notes[0].t - 0.6) { strays++; streak = 0; word = { t: now, s: 'OFF BEAT', c: '#ff6b5b' }; A.sfx('miss'); }
+    }
+    function onKey(e) { const l = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (l === undefined || e.repeat) return; e.preventDefault(); press(l); }
+    pads.forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); press(+b.dataset.lane); }));
+    hw.addEventListener('pointerdown', e => { e.preventDefault(); const r = hw.getBoundingClientRect(); press(Math.max(0, Math.min(P.LANES - 1, Math.floor((e.clientX - r.left) / r.width * P.LANES)))); });
+    document.addEventListener('keydown', onKey);
+    m.querySelector('#lvSkip').onclick = () => finishShow(true);
+
+    function frame(now) {
+      if (over || !document.body.contains(m)) return;
+      if (cur && now - last > 400) cur.t0 += now - last; // the phone was locked or you switched apps: pick up where you left off
+      last = now;
+      if (cur) {
+        const t = (now - cur.t0) / 1000;
+        for (const n of cur.notes) if (!n.hit && !n.missed && t - n.t > cur.win) { n.missed = true; streak = 0; word = { t: now, s: 'MISS', c: '#ff6b5b' }; }
+        const done = all.filter(n => n.hit || n.missed), gv = done.length ? P.groove(done, strays) : 0.5;
+        scene.hype += (0.25 + gv - scene.hype) * 0.04;
+        info.textContent = `${encore ? '' : `${idx + 1}/${songs.length} · `}Timing ${done.length ? Math.round(gv * 100) + '%' : '—'}`;
+        g.clearRect(0, 0, W, H);
+        for (let i = 0; i < P.LANES; i++) {
+          g.fillStyle = i % 2 ? '#171026' : '#120c1f'; g.fillRect(i * laneW, 0, laneW, H);
+          const f = Math.max(0, 1 - (now - flash[i]) / 180); if (f) { g.globalAlpha = f * 0.45; g.fillStyle = COL[i]; g.fillRect(i * laneW, 0, laneW, H); g.globalAlpha = 1; }
+          g.strokeStyle = COL[i]; g.lineWidth = 3; g.strokeRect(i * laneW + 10, LINE - 9, laneW - 20, 18);
+        }
+        for (const n of cur.notes) {
+          if (n.hit) continue;
+          const y = LINE * (1 - (n.t - t) / LEAD); if (y < -12 || y > H + 12) continue;
+          g.globalAlpha = n.missed ? 0.25 : 1; g.fillStyle = COL[n.lane]; g.fillRect(n.lane * laneW + 13, y - 7, laneW - 26, 14); g.globalAlpha = 1;
+        }
+        g.textAlign = 'center'; g.font = 'bold 18px ui-monospace,Menlo,monospace';
+        if (t < cur.notes[0].t - 0.9) { g.fillStyle = '#f3ecdc'; g.fillText('Tap when they hit the boxes', W / 2, H / 2 - 20); }
+        else if (word && now - word.t < 450) { g.fillStyle = word.c; const w = word.s + (streak > 4 ? ` x${streak}` : ''); g.strokeStyle = '#0c0814'; g.lineWidth = 5; g.strokeText(w, W / 2, H / 2 - 20); g.fillText(w, W / 2, H / 2 - 20); }
+        if (t > cur.length + 0.25) nextSong();
+      }
+      if (!over) { scene.draw((now - begun) / 1000, 0.5); requestAnimationFrame(frame); }
+    }
+    nextSong();
+    requestAnimationFrame(frame);
   }
 
   function confirmNew() {
@@ -233,6 +367,7 @@
       if (a === 'ffTour') return fastForward({ days: 20, untilTourEnds: true });
       if (a === 'ffRest') return fastForward({ days: S.retired ? 28 : 7, mode: 'rest' });
       if (a === 'ffYear') return fastForward({ days: 28, mode: 'rest' });
+      if (SHOWS.includes(a)) return preShow(a, arg);
       act(a, arg);
     });
     app.querySelectorAll('[data-join]').forEach(b => b.onclick = () => confirmJoin(b.dataset.join));

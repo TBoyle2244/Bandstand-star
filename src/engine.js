@@ -3,7 +3,7 @@
   const D = (typeof require !== 'undefined') ? require('./data.js') : root.BS_DATA;
   const VERSION = 1;
   const DEFAULTS = () => ({ home: 'room', van: false, albums: [], billboards: 0, event: null, eventsOn: true,
-    workedDay: 0, weeksAtTop: 0, breakout: null, nemesis: null, nextNemesisDay: 0, singles: [], singleChart: [], lastSingleDay: -99, signature: null, awards: [], awardsNight: null, awardsUnseen: false, yearStats: null, staff: {}, formerBands: [], reunionOffer: null, reunion: null, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
+    setOrder: [], lastCloser: null, workedDay: 0, weeksAtTop: 0, breakout: null, nemesis: null, nextNemesisDay: 0, singles: [], singleChart: [], lastSingleDay: -99, signature: null, awards: [], awardsNight: null, awardsUnseen: false, yearStats: null, staff: {}, formerBands: [], reunionOffer: null, reunion: null, fullTime: false, fameEU: 0, goals: {}, openerOptions: [], born: 1 - 22 * 28, retired: false, retiredDay: 0, legendYear: 0, legendShows: 0, restUntil: 0, lastSongDay: 1, lastAlbumDay: 1, best: {}, shirts: 0, merchUnlocked: false, shirtsSold: 0, label: null, labelOffers: [], recordsSold: 0, rivals: [], lastShow: null, paper: null, paperUnread: false, lastRanks: null, bandName: null, bandOffers: [], lastGigDay: 0, kickedOut: 0, tour: null, tourOffers: [], toursDone: 0, lastPracticeDay: 1, hungryNights: 0, sickOn: true, sickDays: 0, sickDay: 0, buff: null, festivalUntil: 0, stormDay: 0, noBandDay: 0, showerBrokenDay: 0, lastEvent: 0 });
   const home = s => D.HOMES.find(h => h.id === s.home) || D.HOMES[0];
   const royaltyTotal = s => s.albums.reduce((a, x) => a + x.royalty, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -483,10 +483,10 @@
     s.city = route[0];
     log.push(`🎟️ ${name} is booked: ${opts.shows} ${t.name.toLowerCase()} shows${o ? ` with ${o.name} opening` : ''}. First stop: ${city(s).name}.${travel === D.EUROPE_FLIGHT ? ` Flights: $${travel}.` : ''}`);
   }
-  function headlineShow(s, log) {
+  function headlineShow(s, log, show) {
     const T = s.tour, t = D.HEADLINE_TYPES.find(x => x.id === T.type), c = city(s);
     if (T.playedDay === s.day) return log.push("You already played tonight."), null;
-    const score = perform(s, t.festival ? 1 : c.fit[s.genre]);
+    const score = perform(s, t.festival ? 1 : c.fit[s.genre], show);
     const f = inEU(s) ? Math.max(s.fameEU || 0, s.fame * 0.3) : s.fame;
     const cm = crowdMods(s);
     const crowd = Math.max(1, Math.round(Math.min(t.cap, t.cap * headlineDraw(s, t, f) * clamp(0.75 + score * 0.3, 0.7, 1.1) * openerBoost(s, T.opener) * cm.mult)));
@@ -671,9 +671,38 @@
     return top;
   }
 
+  // ---- playing the show yourself: song order, timing and the encore. A quick show or fast-forward is an average night (1.0).
+  const songStrength = x => x.quality / 5 * 0.6 + x.player / 10 * 0.25 + x.band / 10 * 0.15;
+  // The order you used last time, with new songs slotted in first. To start: weakest first, best last.
+  function showOrder(s) {
+    const ids = setlist(s).map(x => x.id).reverse(), kept = (s.setOrder || []).filter(id => ids.includes(id));
+    return [...ids.filter(id => !kept.includes(id)), ...kept];
+  }
+  // A strong opener helps, a strong closer helps twice as much. Closing with the same song two shows running halves it.
+  function setFlow(s, order) {
+    const songs = order.map(id => s.songs.find(x => x.id === id));
+    if (songs.length < 2) return { bonus: 0, stale: false };
+    const avg = songs.reduce((a, x) => a + songStrength(x), 0) / songs.length;
+    const close = songs[songs.length - 1], stale = s.lastCloser === close.id && s.signature !== close.id;
+    const end = songStrength(close) - avg;
+    return { bonus: clamp((songStrength(songs[0]) - avg + 2 * end * (stale && end > 0 ? 0.5 : 1)) / 3 * 0.15, -0.03, 0.03), stale };
+  }
+  const canEncore = (groove, opening) => !opening && groove >= 0.6;
+  // show = { groove: 0-1, order: [song ids], encore: 0-1 or null }. Anything odd counts as an average night.
+  function readShow(s, show, opening) {
+    if (!show || !Number.isFinite(show.groove)) return null;
+    const ids = setlist(s).map(x => x.id), o = Array.isArray(show.order) ? show.order : [];
+    const order = o.length === ids.length && ids.every(id => o.includes(id)) ? o : showOrder(s);
+    const groove = clamp(show.groove, 0, 1), flow = setFlow(s, order);
+    const encore = Number.isFinite(show.encore) && canEncore(groove, opening) ? clamp(show.encore, 0, 1) : null;
+    const encoreMult = encore === null ? 1 : encore >= 0.7 ? 1.05 : encore < 0.45 ? 0.95 : 1;
+    return { groove, order, flow: flow.bonus, encore, mult: (0.9 + 0.2 * groove) * (1 + flow.bonus) * encoreMult };
+  }
+
   // How well you play tonight (about 0.3 bad to 1.3 great). fit = how much this crowd likes your genre.
-  function perform(s, fit) {
+  function perform(s, fit, show, opening) {
     const set = setlist(s);
+    const played = readShow(s, show, opening);
     const hasBand = s.band.length > 0;
     let songScore = set.reduce((a, x) => a + x.quality / 5 * 0.55 + x.player / 10 * 0.25 + (hasBand ? x.band / 10 * 0.2 : 0.05), 0) / set.length;
     songScore *= 0.8 + Math.min(set.length, 5) / 5 * 0.2;
@@ -686,13 +715,15 @@
     const needs = s.hunger <= 0 ? 0.6 : 0.85 + s.hunger * 0.015;
     const luck = 0.85 + rng(s) * 0.3 + s.stats.luck * 0.01;
     const buff = s.buff && s.buff.until >= s.day ? s.buff.bonus : 0;
-    s.lastPerf = critique(s, set, { tech, fit, buff, hasBand, avgCoh, avgGear });
+    s.lastPerf = critique(s, set, { tech, fit, buff, hasBand, avgCoh, avgGear, played });
+    s.lastCloser = played ? played.order[played.order.length - 1] : null;
+    if (played) s.setOrder = played.order;
     growCohesion(s, 0.15);
     for (const m of s.band) if (memberFit(s, m) < 0.7) m.mood = r1(clamp(m.mood - 0.1, 0, 10));
     s.lastPracticeDay = s.day; s.lastGigDay = s.day; if (buff) s.buff = null;
     for (const x of set) x.player = r1(clamp(x.player + 0.3, 0, 10));
     const crew = s.staff && s.staff.soundTech ? 1.08 : 1;
-    return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff) * crew;
+    return songScore * fit * (0.7 + tech * 0.04) * gearMult(s) * bandMult * needs * luck * (1 + buff) * crew * (played ? played.mult : 1);
   }
   // What a critic would notice: strengths and weaknesses, strongest first
   function critique(s, set, k) {
@@ -712,7 +743,7 @@
     const know = set.reduce((a, x) => a + x.player, 0) / set.length;
     if (know >= 7) add(good, know - 3, 'They knew every song cold.');
     if (k.tech >= 6) add(good, k.tech - 2, 'Sharp technique: the playing was clean and confident.');
-    else if (k.tech <= 3.5) add(bad, 7 - k.tech, "Sloppy playing. The technique just isn't there yet.");
+    else if (k.tech <= 3.5) add(bad, 7 - k.tech, k.played && k.played.groove >= 0.85 ? 'Right on the beat, but the playing is still basic. Keep practicing.' : "Sloppy playing. The technique just isn't there yet.");
     if (k.hasBand) {
       const ranked = [...s.band].sort((a, b) => b.stats.technique - a.stats.technique);
       const star = ranked[0], weakest = ranked[ranked.length - 1];
@@ -735,6 +766,15 @@
     else if (k.fit <= 0.9) add(bad, 3 + (1 - k.fit) * 5, `This crowd wasn't in the mood for ${s.genre}.`);
     if (s.hunger <= 2) add(bad, 4, 'They looked half-starved up there.');
     if (s.hygiene <= 1) add(bad, 3, 'You could smell the stage from the bar.');
+    if (k.played) {
+      const P = k.played, closer = s.songs.find(x => x.id === P.order[P.order.length - 1]);
+      if (P.groove >= 0.85) add(good, 5.5, 'The timing was dead on all night.');
+      else if (P.groove < 0.35) add(bad, 5.5, 'The timing fell apart. They kept losing the beat.');
+      if (P.encore !== null && P.encore >= 0.7) add(good, 5, 'The encore brought the house down.');
+      else if (P.encore !== null && P.encore < 0.45) add(bad, 5, 'They should have skipped the encore.');
+      if (P.flow >= 0.015) add(good, 2.8, `Closing with "${closer.title}" sent everyone home happy.`);
+      else if (P.flow <= -0.01) add(bad, 2.8, `Closing with "${closer.title}" let the air out of the room.`);
+    }
     if (k.buff) add(good, 2.5, 'They came out fired up.');
     const top2 = arr => arr.sort((a, b) => b.w - a.w).slice(0, 2).map(x => x.t);
     return { good: top2(good), bad: top2(bad) };
@@ -765,14 +805,14 @@
     return { pay, tip, merch, recs, note: parts.join(' ') };
   }
 
-  function gig(s, venueId, log) {
+  function gig(s, venueId, log, show) {
     const v = D.VENUES.find(x => x.id === venueId);
     if (!v || v.city !== s.city) return log.push("That venue isn't in this city."), null;
     if (!s.songs.length) return log.push('You need at least one song to play a gig.'), null;
     if (s.fame < v.minFame) return log.push(`${v.name} won't book you until you have ${v.minFame} fame.`), null;
     if (s.stormDay === s.day) return log.push('The storm shut every club down tonight. Try tomorrow.'), null;
     const c = city(s);
-    const score = perform(s, c.fit[s.genre]);
+    const score = perform(s, c.fit[s.genre], show);
     const draw = clamp(0.3 + s.fame / (v.minFame * 1.5 + 40), 0.1, 1) * clamp(0.6 + score * 0.5, 0.5, 1.1);
     const fest = s.festivalUntil >= s.day ? 1.5 : 1;
     const cm = crowdMods(s);
@@ -788,8 +828,8 @@
     return { crowd, score: r1(score * 100) / 100, pay, fameGain, fee: gross, tip: money.tip, merch: money.merch, recs: money.recs, venue: { name: v.name, size: v.size, cap: v.cap } };
   }
 
-  function legendShow(s, log) {
-    const c = city(s), score = perform(s, 1.1);
+  function legendShow(s, log, show) {
+    const c = city(s), score = perform(s, 1.1, show);
     const cap = 60000, crowd = Math.round(Math.min(cap, 8000 + s.fame * 18) * clamp(0.75 + score * 0.2, 0.7, 1));
     const fee = Math.round(crowd * c.ticket * 2.5 * 0.5);
     const money = settleShow(s, fee, crowd, score, log);
@@ -800,12 +840,12 @@
     return { crowd, score: r1(score * 100) / 100, pay: money.pay, fameGain, venue: { name: `${c.name} Stadium · legend show`, size: 'Stadium', cap } };
   }
 
-  function tourShow(s, log) {
+  function tourShow(s, log, show) {
     const T = s.tour;
     if (T.playedDay === s.day) return log.push("You already played tonight's set."), null;
     if (!s.songs.length) return log.push('You need songs to open a show.'), null;
     const match = D.GENRE_MATCH[T.genre][s.genre];
-    const score = perform(s, match);
+    const score = perform(s, match, show, true);
     // Openers play to a half-full room that fills as people arrive for the headliner
     const crowd = Math.max(1, Math.round(T.cap * clamp(0.3 + score * 0.35, 0.3, 0.85)));
     const fameGain = r1(((Math.sqrt(crowd) * 1.1 + crowd * 0.004) * score * match * 0.7) + 1);
@@ -822,7 +862,8 @@
     return { crowd, score: r1(score * 100) / 100, pay, fameGain, fee, tip: money.tip, merch: money.merch, recs: money.recs, venue: { name: `${city(s).name} ${T.venue} · opening for ${T.headliner}`, size: T.venue, cap: T.cap } };
   }
 
-  function doAction(state, id, arg) {
+  // show (optional) = how you played it yourself: { groove, order, encore }. Only the show actions use it.
+  function doAction(state, id, arg, show) {
     const s = JSON.parse(JSON.stringify(state));
     const log = [];
     let result = null;
@@ -1063,7 +1104,7 @@
       case 'tourShow': {
         if (!s.tour) { log.push("You're not on a tour."); return done(); }
         if (s.slot !== 2) { log.push('The doors open at night.'); return done(); }
-        result = s.tour.kind === 'headline' ? headlineShow(s, log) : tourShow(s, log);
+        result = s.tour.kind === 'headline' ? headlineShow(s, log, show) : tourShow(s, log, show);
         if (!result) return done();
         break;
       }
@@ -1073,12 +1114,12 @@
         if (s.legendYear !== year(s)) { s.legendYear = year(s); s.legendShows = 0; }
         if (s.legendShows >= D.LEGEND_SHOWS_PER_YEAR) { log.push(`You've played all ${D.LEGEND_SHOWS_PER_YEAR} legend shows this year.`); return done(); }
         if (!s.songs.length) { log.push('You need songs.'); return done(); }
-        result = legendShow(s, log);
+        result = legendShow(s, log, show);
         break;
       }
       case 'gig': {
         if (s.slot !== 2) { log.push('Gigs happen at night.'); return done(); }
-        result = gig(s, arg, log);
+        result = gig(s, arg, log, show);
         if (!result) return done();
         break;
       }
@@ -1232,6 +1273,6 @@
     } catch { return null; }
   }
 
-  const API = { topWeekly, crowdMods, nemesisWeekly, singlesWeekly, awardsNight, staffWeekly, reunionWeekly, releaseSingle, autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
+  const API = { showOrder, setFlow, canEncore, topWeekly, crowdMods, nemesisWeekly, singlesWeekly, awardsNight, staffWeekly, reunionWeekly, releaseSingle, autoRun, estimateHeadline, refreshOpeners, openerBoost, checkGoals, addFame, age, memberAge, year, maxEnergy, freshnessWeekly, newYear, refreshLabelOffers, labelWeekly, settleShow, memberFit, memberGearCost, charts, showScore10, makeRivals, bandMood, refreshBandOffers, refreshTours, travelCost, royaltyTotal, home, newGame, doAction, rng, makeRecruit, recruitPool, venuesHere, gearMult, loadGame, setlist, VERSION };
   if (typeof module !== 'undefined') module.exports = API; else root.BS_ENGINE = API;
 })(typeof window !== 'undefined' ? window : globalThis);

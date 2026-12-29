@@ -1,7 +1,7 @@
 // Bandstand Star — chiptune music and sound effects, made live with Web Audio (no files)
 (function () {
   let ctx = null, master, musicBus, sfxBus, noiseBuf;
-  let musicOn = true, sfxOn = true, genre = null, timer = null, step = 0, nextT = 0;
+  let musicOn = true, sfxOn = true, genre = null, timer = null, step = 0, nextT = 0, shift = 0;
   try { musicOn = localStorage.getItem('bs-music') !== '0'; sfxOn = localStorage.getItem('bs-sfx') !== '0'; } catch (e) {}
 
   function init() {
@@ -71,7 +71,7 @@
   function scheduleStep(t) {
     const S = SONGS[genre], sixteenth = 60 / S.bpm / 4;
     const bar = Math.floor(step / 16) % 8, s16 = step % 16;
-    const root = S.root + S.chords[bar];
+    const root = S.root + S.chords[bar] + shift;
     const dt = DRUMS[S.drums][s16];
     if (dt === 'k') kick(t, S.drums === 'soft' ? 0.25 : 0.45);
     if (dt === 's') noise(musicBus, t, 0.12, 0.22, 1800, 'bandpass');
@@ -81,7 +81,7 @@
     if (s16 % 2 === 0) {
       const d = MEL[genre][bar][s16 / 2];
       if (d !== null && d !== undefined) {
-        const sc = S.scale, n = S.root + 12 + sc[d % sc.length] + 12 * Math.floor(d / sc.length) + (S.chords[bar] > 6 ? 0 : 0);
+        const sc = S.scale, n = S.root + shift + 12 + sc[d % sc.length] + 12 * Math.floor(d / sc.length) + (S.chords[bar] > 6 ? 0 : 0);
         tone(musicBus, t, n, sixteenth * 1.8, S.lead, S.lead === 'sawtooth' ? 0.07 : 0.1);
       }
     }
@@ -99,6 +99,15 @@
   }
   function music(g) { const k = SONGS[g] ? g : null; if (k === genre) return; genre = k; if (!k) clearInterval(timer); else startLoop(); }
 
+  // Restart the loop for one song of a live show, in its own key. Returns the performance.now() time of its first beat.
+  function startSong(g, key) {
+    shift = key || 0; genre = SONGS[g] ? g : genre;
+    if (!ctx || ctx.state !== 'running') { startLoop(); return performance.now() + 100; }
+    startLoop();
+    return performance.now() + (nextT - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0)) * 1000;
+  }
+  function endSong() { shift = 0; }
+
   // ---- sound effects
   const FX = {
     tap: t => tone(sfxBus, t, 84, 0.04, 'square', 0.08),
@@ -111,6 +120,7 @@
     bad: t => { tone(sfxBus, t, 50, 0.25, 'sawtooth', 0.15, -4); },
     event: t => { tone(sfxBus, t, 81, 0.1, 'square', 0.12); tone(sfxBus, t + 0.12, 86, 0.25, 'square', 0.12); },
     ding: t => tone(sfxBus, t, 96, 0.09, 'triangle', 0.25),
+    miss: t => noise(sfxBus, t, 0.06, 0.12, 500, 'lowpass'),
     splash: t => noise(sfxBus, t, 0.2, 0.2, 900, 'lowpass'),
     pour: t => noise(sfxBus, t, 0.12, 0.12, 1500, 'bandpass'),
     travel: t => { tone(sfxBus, t, 55, 0.4, 'sawtooth', 0.08, 7); noise(sfxBus, t, 0.4, 0.05, 400, 'lowpass'); },
@@ -133,5 +143,5 @@
   document.addEventListener('pointerdown', unlock, true);
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
 
-  window.BS_AUDIO = { sfx, music, setMusic, setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  window.BS_AUDIO = { sfx, music, startSong, endSong, setMusic, setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
 })();
