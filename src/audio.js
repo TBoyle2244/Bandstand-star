@@ -49,10 +49,15 @@
     Blues: { bpm: 92, swing: 0.33, scale: [0, 3, 5, 6, 7, 10], root: 45, chords: [0, 5, 0, 0, 5, 5, 0, 7], lead: 'triangle', bass: 'triangle', drums: 'shuffle' },
     Funk:  { bpm: 104, swing: 0.12, scale: [0, 3, 5, 7, 10], root: 43, chords: [0, 0, 5, 0, 0, 0, 5, 7], lead: 'square', bass: 'square', drums: 'funk' },
     Title: { bpm: 100, swing: 0.2, scale: [0, 2, 4, 7, 9], root: 48, chords: [0, 5, 9, 7, 0, 5, 7, 7], lead: 'triangle', bass: 'triangle', drums: 'soft' },
+    Work:  { bpm: 132, swing: 0.25, scale: [0, 2, 4, 5, 7, 9], root: 48, chords: [0, 0, 5, 5, 7, 5, 0, 7], lead: 'triangle', bass: 'square', drums: 'shuffle' }, // day-job minigames
+    Farewell: { bpm: 72, swing: 0, scale: [0, 2, 3, 5, 7, 8], root: 45, chords: [0, 8, 3, 10, 0, 8, 7, 0], lead: 'triangle', bass: 'triangle', drums: 'none' }, // the career is over
   };
+  // The second half of each loop: the chords move, and the tune answers the first half
+  const BRIDGE = { Rock: [5, 5, 0, 0, 8, 8, 10, 10], Punk: [9, 9, 5, 5, 7, 7, 0, 7], Metal: [5, 5, 3, 3, 1, 1, 0, 1], Blues: [5, 5, 0, 0, 7, 5, 0, 7], Funk: [5, 5, 3, 3, 5, 5, 7, 7],
+    Title: [9, 9, 5, 5, 0, 0, 7, 7], Work: [5, 5, 0, 0, 7, 7, 0, 7], Farewell: [3, 3, 10, 10, 8, 8, 7, 7] };
   const DRUMS = { // 16 steps: k=kick s=snare h=hat
     rock: 'k.h.s.h.k.k.s.h.', punk: 'khskkhskkhskkhsk', metal: 'kkhskkhskkhskkhs', shuffle: 'k.hs.hk.hs.hk.hs',
-    funk: 'k.hhs.hkh.khs.hh', soft: 'k...h...k...h...',
+    funk: 'k.hhs.hkh.khs.hh', soft: 'k...h...k...h...', none: '................',
   };
   // melody: per bar, 8 eighth-notes of scale degrees (null = rest); fixed per genre so it's recognizable
   function melody(name) {
@@ -66,12 +71,13 @@
     }
     return bars.concat(bars.map((bar, i) => i === 3 ? bar.map((d, j) => j > 4 ? 0 : d) : bar));
   }
-  const MEL = {}; for (const k in SONGS) MEL[k] = melody(k);
+  const MEL = {}, MEL2 = {}; for (const k in SONGS) { MEL[k] = melody(k); MEL2[k] = melody(k + ' bridge'); }
 
   function scheduleStep(t) {
     const S = SONGS[genre], sixteenth = 60 / S.bpm / 4;
-    const bar = Math.floor(step / 16) % 8, s16 = step % 16;
-    const root = S.root + S.chords[bar] + shift;
+    const bar = Math.floor(step / 16) % 8, s16 = step % 16, second = Math.floor(step / 128) % 2 === 1;
+    const chord = (second ? BRIDGE[genre] : S.chords)[bar], mel = (second ? MEL2 : MEL)[genre];
+    const root = S.root + chord + shift;
     const dt = DRUMS[S.drums][s16];
     if (dt === 'k') kick(t, S.drums === 'soft' ? 0.25 : 0.45);
     if (dt === 's') noise(musicBus, t, 0.12, 0.22, 1800, 'bandpass');
@@ -79,9 +85,9 @@
     if (s16 % (S.drums === 'funk' ? 3 : 4) === 0 || (S.drums === 'metal' && s16 % 2 === 0))
       tone(musicBus, t, root - 12 + (S.drums === 'funk' && s16 % 6 === 3 ? 12 : 0), sixteenth * (S.drums === 'metal' ? 1.6 : 3), S.bass, 0.22);
     if (s16 % 2 === 0) {
-      const d = MEL[genre][bar][s16 / 2];
+      const d = mel[bar][s16 / 2];
       if (d !== null && d !== undefined) {
-        const sc = S.scale, n = S.root + shift + 12 + sc[d % sc.length] + 12 * Math.floor(d / sc.length) + (S.chords[bar] > 6 ? 0 : 0);
+        const sc = S.scale, n = S.root + shift + 12 + sc[d % sc.length] + 12 * Math.floor(d / sc.length);
         tone(musicBus, t, n, sixteenth * 1.8, S.lead, S.lead === 'sawtooth' ? 0.07 : 0.1);
       }
     }
@@ -126,6 +132,11 @@
     travel: t => { tone(sfxBus, t, 55, 0.4, 'sawtooth', 0.08, 7); noise(sfxBus, t, 0.4, 0.05, 400, 'lowpass'); },
     fame: t => [72, 76, 79, 84, 88].forEach((n, i) => tone(sfxBus, t + i * 0.08, n, 0.2, 'square', 0.12)),
     gameover: t => [67, 63, 60, 55].forEach((n, i) => tone(sfxBus, t + i * 0.25, n, 0.4, 'triangle', 0.16)),
+    boo: t => { // a flop: low grumbling and a few boos
+      noise(sfxBus, t, 1.4, 0.12, 420, 'bandpass');
+      for (let i = 0; i < 4; i++) tone(sfxBus, t + i * 0.13, 50 + i * 2, 0.9, 'sawtooth', 0.035, -4);
+    },
+    murmur: t => { noise(sfxBus, t, 2.2, 0.09, 600, 'bandpass'); noise(sfxBus, t + 0.4, 1.8, 0.05, 1300, 'bandpass'); }, // the room before the show
     crowd: (t, size = 0.5) => {
       const dur = 0.8 + size * 1.6;
       noise(sfxBus, t, dur, 0.05 + size * 0.2, 700 + size * 900, 'bandpass');

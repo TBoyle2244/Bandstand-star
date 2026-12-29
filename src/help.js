@@ -2,9 +2,10 @@
 // KEEP THIS UP TO DATE: every change to gameplay must update the matching section here
 // and add a line to WHATS_NEW (see CLAUDE.md).
 (function (root) {
-  const UPDATED = 'December 28, 2026';
+  const UPDATED = 'December 29, 2026';
 
   const WHATS_NEW = [
+    'More sound: every genre\'s music now has a second half, day-job minigames and the end of a career have their own tunes, and the crowd murmurs before a show and boos a bad one.',
     'Play your own shows: put your songs in order, tap along to the beat, and risk an encore. Quick show is still there if you just want the result.',
     'Late-game balance: big fame fades unless you keep earning it, stars pay weekly upkeep, a long-reigning #1 attracts breakout bands and a stronger nemesis, and awards are much harder to win.',
     'Nemesis: a rival band shadows your fame, trash-talks you in the paper, steals crowds and poaches unhappy bandmates.',
@@ -190,7 +191,9 @@
       'Some events make you choose: a bandmate wants a bonus, or you\'re invited to an open mic.',
     ] },
     { title: 'Sound', body: [
-      'Each genre has its own chiptune music. Turn music and sound effects on or off at the bottom of the Today tab.',
+      'Each genre has its own chiptune music. Day-job minigames and the end of a career have their own tunes too.',
+      'The crowd murmurs while you pick the set, cheers louder for a good show in a full room, and boos a bad one.',
+      'Turn music and sound effects on or off at the bottom of the Today tab.',
       'On iPhone, sound starts after your first tap.',
     ] },
   ];
