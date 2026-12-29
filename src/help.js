@@ -2,9 +2,10 @@
 // KEEP THIS UP TO DATE: every change to gameplay must update the matching section here
 // and add a line to WHATS_NEW (see CLAUDE.md).
 (function (root) {
-  const UPDATED = 'December 11, 2026';
+  const UPDATED = 'December 28, 2026';
 
   const WHATS_NEW = [
+    'Play your own shows: put your songs in order, tap along to the beat, and risk an encore. Quick show is still there if you just want the result.',
     'Late-game balance: big fame fades unless you keep earning it, stars pay weekly upkeep, a long-reigning #1 attracts breakout bands and a stronger nemesis, and awards are much harder to win.',
     'Nemesis: a rival band shadows your fame, trash-talks you in the paper, steals crowds and poaches unhappy bandmates.',
     'Singles: release songs to radio, climb the weekly singles chart, and earn a signature hit.',
@@ -94,8 +95,18 @@
       'A great show comes from: good songs, knowing them well, band cohesion, technique, good gear, a full band, a crowd that likes your genre, being fed and clean, and being fired up from seeing a show.',
       'Each city likes some genres more than others; the City tab tells you.',
       'Show money: from every show fee, 10% (up to $250) goes to the sound engineer as a tip. The rest is split evenly between you and your bandmates. Merch and record sales come on top.',
-      'Gigs are animated. Tap Skip to jump to the result.',
+      'Every gig, tour show and legend show lets you pick Play the show or Quick show. See Playing the show.',
       'Storms cancel every gig that night. Festival weekends bring 1.5× crowds for 3 nights.',
+    ] },
+    { title: 'Playing the show', body: [
+      'Quick show skips the tapping and counts as an average night, so it never helps or hurts you. Fast-forward always does this.',
+      'Play the show: you tap along to your opener, one song from the middle and your closer. It takes about 25 seconds.',
+      'Notes fall down three lanes. Tap a lane when its note reaches the box at the bottom. On a computer, use the left, down and right arrow keys, or A, S and D.',
+      'Your timing makes the show up to 10% better, or up to 10% worse if you miss everything. Tapping when there is no note costs you a little, so mashing doesn\'t work.',
+      'Songs you know well give you more room for error, so rehearsing makes the tapping easier.',
+      'Song order: your 5 best songs are the set, and you choose the order. A strong opener helps and a strong closer helps twice as much, worth up to 3% either way. Closing with the same song two shows in a row counts for less, unless it\'s your signature hit.',
+      'Encore: with timing of 60% or better, the crowd wants one more. The encore is busier and less forgiving. Reach 70% timing and the whole show gets 5% better. Fall below 45% and it gets 5% worse. You can always say good night instead. Opening acts don\'t get encores.',
+      'Skip the rest ends the show early: what you already played counts, and the rest counts as average.',
     ] },
     { title: 'Your nemesis', body: [
       'Around 150 fame, one rival band calls you out and becomes your nemesis. Their fame shadows yours, sometimes ahead and sometimes behind, so staying on top takes work.',

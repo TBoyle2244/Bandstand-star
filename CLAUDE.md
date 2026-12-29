@@ -6,6 +6,7 @@ A band-career life sim played in mobile Safari. It's one self-contained page ser
 - `src/data.js`: cities, venues, gear, homes, jobs, drinks, tours, genre match
 - `src/engine.js`: all game rules. No DOM, so it can be tested in Node. Every action goes through `doAction(state, id, arg)`.
 - `src/help.js`: **the in-game "How to play" guide**
+- `src/show.js`: playable shows: note charts, tap timing and scoring. No DOM. The engine turns the result into a show multiplier (`readShow`)
 - `src/audio.js`: Web Audio chiptune music and sound effects (no files)
 - `src/ui.js` + `src/index.html`: phone UI, minigames, gig animation, newspaper
 - `test/*.test.js`: rule tests (`node --test`). `test/help.test.js` checks the guide covers every feature.
