@@ -130,7 +130,7 @@
     }
     function end() {
       if (ended) return; ended = true;
-      A.sfx('crowd', Math.min(1, fill * hype)); setTimeout(() => A.sfx('cash'), 900);
+      if (res.score < 0.4) A.sfx('boo'); else A.sfx('crowd', Math.min(1, fill * hype)); setTimeout(() => A.sfx('cash'), 900);
       m.querySelector('#gNow').textContent = 'Good night!';
       m.querySelector('#gOut').innerHTML = `<p style="margin:0 0 4px">${esc(line)}</p>
         <p class="meter" style="margin:0 0 8px">Crowd ${res.crowd.toLocaleString()} / ${v.cap.toLocaleString()} · Show rating ${Math.round(res.score * 100)}${show ? ` · Timing ${Math.round(show.groove * 100)}%` : ''}</p>
@@ -152,7 +152,7 @@
     const opening = id === 'tourShow' && S.tour.kind !== 'headline';
     let order = E.showOrder(S);
     const m = document.createElement('div'); m.className = 'modal';
-    document.body.appendChild(m);
+    document.body.appendChild(m); A.sfx('murmur');
     const song = i => S.songs.find(x => x.id === i);
     function draw() {
       const f = E.setFlow(S, order), pct = Math.round(f.bonus * 1000) / 10;
@@ -327,7 +327,7 @@
   // ---------- screens ----------
   function render() {
     const app = $('app'), nav = $('nav');
-    A.music(!S ? 'Title' : S.gameOver ? null : S.genre);
+    A.music(!S ? 'Title' : S.gameOver ? 'Farewell' : S.genre);
     if (!S) { nav.style.display = 'none'; app.innerHTML = startScreen(); bindStart(); return; }
     nav.style.display = '';
     const unlocked = D.CITIES.filter(c => c.fameReq <= S.fame);
@@ -833,7 +833,7 @@
     m.innerHTML = `<div class="card" style="padding:8px"><div class="row" style="padding:2px 4px 6px"><b style="color:var(--lamp)">${title}</b><span class="meter" id="mgInfo"></span></div>
       <div id="mg" style="position:relative;height:360px;background:#0c0814;border:3px solid var(--edge);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none"></div>
       <p class="meter" style="margin:6px 4px 0">${hint}</p></div>`;
-    document.body.appendChild(m);
+    document.body.appendChild(m); A.music('Work');
     return { m, box: m.querySelector('#mg'), info: m.querySelector('#mgInfo') };
   }
   function finish(m, label, perf, cb) {
@@ -841,7 +841,7 @@
     m.querySelector('.card').innerHTML = `<h3>Shift over</h3><p>${label}</p><p class="meter">Pay: ${pct}% of a normal shift.</p>
       <button class="gold" style="width:100%;text-align:center">Collect pay</button>`;
     A.sfx(perf > 0.6 ? 'fame' : 'tap');
-    m.querySelector('button').onclick = () => { m.remove(); cb(perf); };
+    m.querySelector('button').onclick = () => { m.remove(); A.music(S.genre); cb(perf); };
   }
 
   function barRush(cb) {
