@@ -1,11 +1,11 @@
 // Bandstand Star — chiptune music and sound effects, made live with Web Audio (no files)
 (function () {
   let ctx = null, master, musicBus, sfxBus, noiseBuf;
-  let musicOn = true, sfxOn = true, genre = null, timer = null, step = 0, nextT = 0, shift = 0;
+  let musicOn = true, sfxOn = true, genre = null, timer = null, step = 0, nextT = 0, shift = 0, loopBus = null, songT0 = null;
   try { musicOn = localStorage.getItem('bs-music') !== '0'; sfxOn = localStorage.getItem('bs-sfx') !== '0'; } catch (e) {}
 
   function init() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; } // iPhones say 'interrupted' after a call
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     // Let sound play even with the iPhone ring/silent switch set to silent (Safari 16.4+)
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
@@ -38,7 +38,7 @@
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.2);
+    o.connect(g); g.connect(loopBus); o.start(t); o.stop(t + 0.2);
   }
 
   // ---- music: one loop per genre. Chords are root notes; melody is degrees of the scale.
@@ -80,20 +80,28 @@
     const root = S.root + chord + shift;
     const dt = DRUMS[S.drums][s16];
     if (dt === 'k') kick(t, S.drums === 'soft' ? 0.25 : 0.45);
-    if (dt === 's') noise(musicBus, t, 0.12, 0.22, 1800, 'bandpass');
-    if (dt === 'h' || S.drums === 'punk') noise(musicBus, t, 0.03, 0.06, 8000);
+    if (dt === 's') noise(loopBus, t, 0.12, 0.22, 1800, 'bandpass');
+    if (dt === 'h' || S.drums === 'punk') noise(loopBus, t, 0.03, 0.06, 8000);
     if (s16 % (S.drums === 'funk' ? 3 : 4) === 0 || (S.drums === 'metal' && s16 % 2 === 0))
-      tone(musicBus, t, root - 12 + (S.drums === 'funk' && s16 % 6 === 3 ? 12 : 0), sixteenth * (S.drums === 'metal' ? 1.6 : 3), S.bass, 0.22);
+      tone(loopBus, t, root - 12 + (S.drums === 'funk' && s16 % 6 === 3 ? 12 : 0), sixteenth * (S.drums === 'metal' ? 1.6 : 3), S.bass, 0.22);
     if (s16 % 2 === 0) {
       const d = mel[bar][s16 / 2];
       if (d !== null && d !== undefined) {
         const sc = S.scale, n = S.root + shift + 12 + sc[d % sc.length] + 12 * Math.floor(d / sc.length);
-        tone(musicBus, t, n, sixteenth * 1.8, S.lead, S.lead === 'sawtooth' ? 0.07 : 0.1);
+        tone(loopBus, t, n, sixteenth * 1.8, S.lead, S.lead === 'sawtooth' ? 0.07 : 0.1);
       }
     }
   }
+  // Each loop plays through its own gain, so notes it has already scheduled can be faded out with it
+  function stopLoop() {
+    clearInterval(timer); songT0 = null;
+    const old = loopBus; loopBus = null; if (!old) return;
+    old.gain.setValueAtTime(1, ctx.currentTime); old.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.03);
+    setTimeout(() => old.disconnect(), 100);
+  }
   function startLoop() {
-    clearInterval(timer); if (!ctx || !genre) return;
+    stopLoop(); if (!ctx || !genre) return;
+    loopBus = ctx.createGain(); loopBus.connect(musicBus);
     step = 0; nextT = ctx.currentTime + 0.1;
     timer = setInterval(() => {
       if (!ctx) return; const S = SONGS[genre]; const six = 60 / S.bpm / 4;
@@ -103,15 +111,19 @@
       }
     }, 60);
   }
-  function music(g) { const k = SONGS[g] ? g : null; if (k === genre) return; genre = k; if (!k) clearInterval(timer); else startLoop(); }
+  function music(g) { const k = SONGS[g] ? g : null; if (k === genre) return; genre = k; if (!k) stopLoop(); else startLoop(); }
 
   // Restart the loop for one song of a live show, in its own key. Returns the performance.now() time of its first beat.
   function startSong(g, key) {
     shift = key || 0; genre = SONGS[g] ? g : genre;
-    if (!ctx || ctx.state !== 'running') { startLoop(); return performance.now() + 100; }
     startLoop();
-    return performance.now() + (nextT - ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0)) * 1000;
+    if (ctx) songT0 = nextT;
+    if (!ctx || ctx.state !== 'running') return performance.now() + 100;
+    return performance.now() + (nextT - ctx.currentTime + latency()) * 1000;
   }
+  const latency = () => ctx.outputLatency || ctx.baseLatency || 0;
+  // Seconds into the current show song by the audio clock, or null when there is no running audio to go by
+  const songTime = () => ctx && ctx.state === 'running' && songT0 !== null ? ctx.currentTime - songT0 - latency() : null;
   function endSong() { shift = 0; }
 
   // ---- sound effects
@@ -143,16 +155,31 @@
       noise(sfxBus, t + 0.1, dur * 0.8, 0.03 + size * 0.12, 2500, 'bandpass');
       if (size > 0.6) for (let i = 0; i < 6; i++) tone(sfxBus, t + 0.1 + i * 0.12, 88 + (i % 3) * 2, 0.08, 'square', 0.04);
     },
+    applause: (t, level = 1) => { // a soft wash and scattered claps, a little different every time
+      noise(sfxBus, t, 0.95, 0.07 * level, 1700 * vary(), 'bandpass');
+      for (let i = 0; i < Math.round(14 * level); i++) noise(sfxBus, t + Math.random() * 0.9, 0.04, (0.05 + Math.random() * 0.03) * level, 2200 * vary(), 'bandpass');
+    },
+    grumble: t => { // a song that didn't land
+      noise(sfxBus, t, 1, 0.08, 380 * vary(), 'bandpass');
+      for (let i = 0; i < 2; i++) tone(sfxBus, t + i * 0.18, 48 + i * 2 + (vary() - 1) * 4, 0.8, 'sawtooth', 0.025, -3);
+    },
+    ovation: t => { FX.crowd(t, 1); FX.applause(t + 0.8, 0.8); }, // a nailed encore: the biggest cheer, then it keeps going
+    groan: t => { // a blown encore: "awww"
+      noise(sfxBus, t, 1, 0.09, 450 * vary(), 'bandpass');
+      [57, 54, 52].forEach((n, i) => tone(sfxBus, t + i * 0.05, n, 0.95, 'sawtooth', 0.03, -5));
+    },
   };
+  const vary = () => 0.88 + Math.random() * 0.24;
   function sfx(name, arg) { if (!ctx || !sfxOn || !FX[name]) return; FX[name](ctx.currentTime + 0.01, arg); }
 
   function setMusic(on) { musicOn = on; try { localStorage.setItem('bs-music', on ? '1' : '0'); } catch (e) {} if (musicBus) musicBus.gain.value = on ? 0.6 : 0; }
   function setSfx(on) { sfxOn = on; try { localStorage.setItem('bs-sfx', on ? '1' : '0'); } catch (e) {} if (sfxBus) sfxBus.gain.value = on ? 1 : 0; }
 
-  // Browsers only allow audio after a tap
+  // Browsers only allow audio after a tap or key press
   const unlock = () => init();
   document.addEventListener('pointerdown', unlock, true);
+  document.addEventListener('keydown', unlock, true);
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
 
-  window.BS_AUDIO = { sfx, music, startSong, endSong, setMusic, setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  window.BS_AUDIO = { sfx, music, startSong, songTime, endSong, setMusic, setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
 })();

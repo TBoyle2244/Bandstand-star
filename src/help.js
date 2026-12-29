@@ -5,6 +5,7 @@
   const UPDATED = 'December 29, 2026';
 
   const WHATS_NEW = [
+    'Music and sound effects now have their own switches on every screen, and the crowd reacts between songs, after encores and on awards night.',
     'More sound: every genre\'s music now has a second half, day-job minigames and the end of a career have their own tunes, and the crowd murmurs before a show and boos a bad one.',
     'Play your own shows: put your songs in order, tap along to the beat, and risk an encore. Quick show is still there if you just want the result.',
     'Late-game balance: big fame fades unless you keep earning it, stars pay weekly upkeep, a long-reigning #1 attracts breakout bands and a stronger nemesis, and awards are much harder to win.',
@@ -192,9 +193,10 @@
     ] },
     { title: 'Sound', body: [
       'Each genre has its own chiptune music. Day-job minigames and the end of a career have their own tunes too.',
-      'The crowd murmurs while you pick the set, cheers louder for a good show in a full room, and boos a bad one.',
-      'Turn music and sound effects on or off at the bottom of the Today tab.',
-      'On iPhone, sound starts after your first tap.',
+      'The crowd murmurs while you pick the set, cheers louder for a good show in a full room, and boos a bad one. In a show you play, they react after each song, and your encore can bring the house down or draw a groan. They also clap at awards night.',
+      'Music and sound effects each have a switch: ♪ and FX at the top right of every screen, and two buttons at the bottom of the Today tab. Your choice is remembered.',
+      'You can play shows with the sound off. Just follow the notes on screen.',
+      'Sound starts after your first tap or key press.',
     ] },
   ];
 

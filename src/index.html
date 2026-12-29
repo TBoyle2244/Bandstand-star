@@ -85,6 +85,19 @@ nav button.on{background:var(--panel);color:var(--lamp)}
 .pills button{text-align:center;flex:1 1 30%}
 .pills button.sel{border-color:var(--neon);color:var(--neon)}
 .muted{color:var(--dim);font-size:12px}
+/* ---- music and sound effects switches, on top of everything ---- */
+#snd{position:fixed;top:calc(4px + env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));display:flex;gap:4px;z-index:11}
+#snd button{width:46px;height:44px;padding:0;text-align:center;font-size:10px;line-height:1.1;border-width:2px}
+#snd button b{display:block;font-size:15px;line-height:1.2}
+#snd button[aria-pressed=false]{border-style:dashed;color:var(--dim)}
+#snd button[aria-pressed=false] b{text-decoration:line-through}
+/* narrow screens: keep a strip at the top for the switches, on the page and on pop-ups */
+@media (max-width:779px){
+  body{padding-top:calc(52px + env(safe-area-inset-top))}
+  body::before{content:"";position:fixed;top:0;left:0;right:0;height:calc(52px + env(safe-area-inset-top));background:var(--night);z-index:8}
+  .modal{padding-top:calc(56px + env(safe-area-inset-top))}
+  .modal .card,.modal .np{max-height:calc(100vh - 72px - env(safe-area-inset-top))!important;overflow:auto!important}
+}
 /* ---- The Daily Riff newspaper ---- */
 .np{--paper:#f1ead8;--ink:#1b1914;--faded:#6a6152;--rule:#1b1914;max-width:470px;width:100%;max-height:90vh;overflow:auto;color:var(--ink);
   background:radial-gradient(ellipse at 50% 40%,#f4eedd 0%,#efe6cf 70%,#e4d7b6 100%);
@@ -130,6 +143,7 @@ nav button.on{background:var(--panel);color:var(--lamp)}
 <div class="wrap" id="app"></div>
 <nav id="nav"></nav>
 <div id="toast"></div>
+<div id="snd"><button id="sndMusic" aria-label="Music" aria-pressed="true"><b>♪</b><small>ON</small></button><button id="sndSfx" aria-label="Sound effects" aria-pressed="true"><b>FX</b><small>ON</small></button></div>
 <!--SCRIPTS-->
 </body>
 </html>

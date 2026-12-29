@@ -24,13 +24,26 @@
     else if (S.gameOver && !before.gameOver) A.sfx('gameover');
     else if (S.event && !before.event) A.sfx('event');
     else A.sfx(SFX[id] || 'tap', id === 'show' ? 0.4 : undefined);
-    if ([50, 200, 600, D.FAME_HALL].some(t => before.fame < t && S.fame >= t)) setTimeout(() => A.sfx('fame'), 1200);
+    if ([50, 200, 600, D.FAME_HALL].some(t => before.fame < t && S.fame >= t)) fameT = setTimeout(() => A.sfx('fame'), 1200);
     if (r.result) showGig(r.result, arg, show);
     else if (r.log.length) toast(r.log.join(' '));
     render();
   }
 
-  let toastT;
+  // The switches at the top right and the two on the Today tab always show the same thing
+  function syncSnd() {
+    [['sndMusic', 'tMusic', 'Music', A.musicOn], ['sndSfx', 'tSfx', 'Sound effects', A.sfxOn]].forEach(([id, today, label, on]) => {
+      $(id).setAttribute('aria-pressed', on); $(id).querySelector('small').textContent = on ? 'ON' : 'OFF';
+      if ($(today)) $(today).firstChild.textContent = `${label}: ${on ? 'On' : 'Off'}`;
+    });
+  }
+  // They only change the volume. No render(), and no focus taken, so a show or minigame carries on untouched.
+  [['sndMusic', () => A.setMusic(!A.musicOn)], ['sndSfx', () => A.setSfx(!A.sfxOn)]].forEach(([id, flip]) => {
+    $(id).addEventListener('pointerdown', e => e.preventDefault());
+    $(id).onclick = () => { flip(); syncSnd(); };
+  });
+
+  let toastT, fameT;
   function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3200); }
 
   // ---------- animated gig ----------
@@ -130,13 +143,18 @@
     }
     function end() {
       if (ended) return; ended = true;
-      if (res.score < 0.4) A.sfx('boo'); else A.sfx('crowd', Math.min(1, fill * hype)); setTimeout(() => A.sfx('cash'), 900);
+      // an encore you played decides the last reaction, by the same marks as the engine: 70% nailed, under 45% blown
+      const enc = show ? show.encore : null;
+      if (enc !== null && enc >= 0.7) A.sfx('ovation');
+      else if (enc !== null && enc < 0.45) A.sfx('groan');
+      else if (res.score < 0.4) A.sfx('boo'); else A.sfx('crowd', Math.min(1, fill * hype));
+      setTimeout(() => A.sfx('cash'), 900);
       m.querySelector('#gNow').textContent = 'Good night!';
       m.querySelector('#gOut').innerHTML = `<p style="margin:0 0 4px">${esc(line)}</p>
         <p class="meter" style="margin:0 0 8px">Crowd ${res.crowd.toLocaleString()} / ${v.cap.toLocaleString()} · Show rating ${Math.round(res.score * 100)}${show ? ` · Timing ${Math.round(show.groove * 100)}%` : ''}</p>
         <p class="meter" style="margin:0 0 8px">📰 The Daily Riff reviews this show tomorrow morning, after you sleep.</p>
         <button class="gold" style="width:100%;text-align:center">Load out</button>`;
-      m.querySelector('#gOut button').onclick = () => { cancelAnimationFrame(raf); m.remove(); };
+      m.querySelector('#gOut button').onclick = () => { A.sfx('tap'); cancelAnimationFrame(raf); m.remove(); };
     }
     m.querySelector('#gSkip').onclick = () => end();
     if (show) end(); else A.sfx('crowd', 0.15);
@@ -167,9 +185,9 @@
       const swap = (i, j) => { [order[i], order[j]] = [order[j], order[i]]; A.sfx('tap'); draw(); };
       m.querySelectorAll('[data-up]').forEach(b => b.onclick = () => swap(+b.dataset.up, +b.dataset.up - 1));
       m.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => swap(+b.dataset.dn, +b.dataset.dn + 1));
-      m.querySelector('#psBack').onclick = () => m.remove();
+      m.querySelector('#psBack').onclick = () => { A.sfx('tap'); m.remove(); };
       m.querySelector('#psQuick').onclick = () => { m.remove(); act(id, arg); };
-      m.querySelector('#psPlay').onclick = () => { m.remove(); playShow(dry, arg, order, opening, show => act(id, arg, show)); };
+      m.querySelector('#psPlay').onclick = () => { A.sfx('tap'); m.remove(); playShow(dry, arg, order, opening, show => act(id, arg, show)); };
     }
     draw();
   }
@@ -188,16 +206,25 @@
     hw.width = W * dpr; hw.height = H * dpr; g.scale(dpr, dpr);
     const info = m.querySelector('#lvInfo'), pads = [...m.querySelectorAll('[data-lane]')], songs = P.playable(order).map(i => S.songs.find(x => x.id === i));
     const flash = [0, 0, 0]; let all = [], strays = 0, streak = 0, idx = -1, cur = null, encore = false, over = false, word = null, last = performance.now(), begun = last;
+    let songStrays = 0, resync = false; // resync: line the notes up with the audio clock again
+    const onHide = () => { if (document.hidden) resync = true; };
+    document.addEventListener('visibilitychange', onHide);
 
     function startSong(song, isEncore) {
       cur = { ...P.makeChart(S.genre, hash(song.id + song.title) + S.day * 7919 + (isEncore ? 1 : 0), isEncore), win: P.windowFor(song.player, isEncore) };
       all.push(...cur.notes); streak = 0;
       m.querySelector('#lvSong').textContent = `${isEncore ? 'Encore: ' : ''}♪ ${song.title}`;
       cur.t0 = A.startSong(S.genre, hash(song.title) % 7 - 3);
+      songStrays = strays; resync = false;
+    }
+    // The crowd on the song just finished, heard over the next one's lead-in
+    function react() {
+      const gv = P.groove(cur.notes, strays - songStrays);
+      if (gv < 0.45) A.sfx('grumble'); else A.sfx('applause', gv >= 0.7 ? 1 : 0.55);
     }
     function nextSong() {
       idx++;
-      if (idx < songs.length) return startSong(songs[idx], false);
+      if (idx < songs.length) { if (idx) react(); return startSong(songs[idx], false); }
       cur = null;
       if (encore) return finishShow(false);
       const gv = P.groove(all, strays);
@@ -211,15 +238,15 @@
       ask.innerHTML = `<div class="card"><h3>They want one more!</h3><p>Nail the encore and the whole show goes down better (+5%). Blow it and that's what people remember (−5%). It's faster and less forgiving.</p>
         <div class="grid" style="padding:0"><button class="hot" id="enYes" style="text-align:center">Play the encore</button><button id="enNo" style="text-align:center">Say good night</button></div></div>`;
       m.appendChild(ask);
-      ask.querySelector('#enNo').onclick = () => { ask.remove(); finishShow(false); };
-      ask.querySelector('#enYes').onclick = () => { ask.remove(); encore = true; all = []; strays = 0; startSong(songs[songs.length - 1], true); };
+      ask.querySelector('#enNo').onclick = () => { ask.remove(); finishShow(false); }; // the closing cheer is its sound
+      ask.querySelector('#enYes').onclick = () => { A.sfx('tap'); ask.remove(); encore = true; all = []; strays = 0; startSong(songs[songs.length - 1], true); };
     }
     function finishShow(skipped) {
       if (over) return; over = true;
       const rest = []; // skipping: songs you never got to count as average
       if (skipped && !encore) for (let i = idx + 1; i < songs.length; i++) rest.push(...P.makeChart(S.genre, hash(songs[i].id + songs[i].title) + S.day * 7919).notes);
       const gv = setGroove !== null ? setGroove : P.groove([...all, ...rest], strays, skipped);
-      document.removeEventListener('keydown', onKey); A.endSong(); m.remove();
+      document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); A.endSong(); m.remove();
       cb({ groove: gv, order, encore: encore ? P.groove(all, strays, skipped) : null });
     }
     function press(lane) {
@@ -237,8 +264,10 @@
 
     function frame(now) {
       if (over || !document.body.contains(m)) return;
-      if (cur && now - last > 400) cur.t0 += now - last; // the phone was locked or you switched apps: pick up where you left off
+      // the phone was locked, you switched apps or the page stuttered: hold your place, then go by the audio clock once it runs
+      if (cur && now - last > 400) { cur.t0 += now - last; resync = true; }
       last = now;
+      if (cur && resync && !document.hidden) { const at = A.songTime(); if (at !== null) { cur.t0 = now - at * 1000; resync = false; } }
       if (cur) {
         const t = (now - cur.t0) / 1000;
         for (const n of cur.notes) if (!n.hit && !n.missed && t - n.t > cur.win) { n.missed = true; streak = 0; word = { t: now, s: 'MISS', c: '#ff6b5b' }; }
@@ -272,8 +301,8 @@
     m.innerHTML = `<div class="card"><h3>Start over?</h3><p>Your current career will be erased.</p>
       <div class="grid" style="padding:0"><button id="cNo">Keep playing</button><button class="hot" id="cYes">Start over</button></div></div>`;
     document.body.appendChild(m);
-    m.querySelector('#cNo').onclick = () => m.remove();
-    m.querySelector('#cYes').onclick = () => { m.remove(); S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
+    m.querySelector('#cNo').onclick = () => { A.sfx('tap'); m.remove(); };
+    m.querySelector('#cYes').onclick = () => { A.sfx('tap'); m.remove(); S = null; try { localStorage.removeItem(KEY); } catch (e) {} render(); };
   }
 
   // ---------- pixel stage ----------
@@ -327,6 +356,7 @@
   // ---------- screens ----------
   function render() {
     const app = $('app'), nav = $('nav');
+    queueMicrotask(syncSnd); // after the Today tab's buttons are on the page
     A.music(!S ? 'Title' : S.gameOver ? 'Farewell' : S.genre);
     if (!S) { nav.style.display = 'none'; app.innerHTML = startScreen(); bindStart(); return; }
     nav.style.display = '';
@@ -360,6 +390,7 @@
     nav.querySelectorAll('button').forEach(b => b.onclick = () => { A.sfx('tap'); tab = b.dataset.tab; pending = null; render(); window.scrollTo(0, 0); });
     app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
       const a = b.dataset.act, arg = b.dataset.arg;
+      if (a === 'goto' || a === 'jobs' || a === 'new') A.sfx('tap');
       if (a === 'goto') { tab = arg; pending = b.dataset.pending || null; render(); window.scrollTo(0, 0); return; }
       if (a === 'new') return confirmNew();
       if (a === 'jobs') return jobPicker();
@@ -370,18 +401,18 @@
       if (SHOWS.includes(a)) return preShow(a, arg);
       act(a, arg);
     });
-    app.querySelectorAll('[data-join]').forEach(b => b.onclick = () => confirmJoin(b.dataset.join));
+    app.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { A.sfx('tap'); confirmJoin(b.dataset.join); });
     bindPlanner();
-    const sb = $('summaryBtn'); if (sb) sb.onclick = summaryModal;
-    const hb = $('helpBtn'); if (hb) hb.onclick = helpModal;
-    const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); render(); };
+    const sb = $('summaryBtn'); if (sb) sb.onclick = () => { A.sfx('tap'); summaryModal(); };
+    const hb = $('helpBtn'); if (hb) hb.onclick = () => { A.sfx('tap'); helpModal(); };
+    const tm = $('tMusic'); if (tm) tm.onclick = () => { A.setMusic(!A.musicOn); A.sfx('tap'); render(); };
     const ts = $('tSfx'); if (ts) ts.onclick = () => { A.setSfx(!A.sfxOn); A.sfx('tap'); render(); };
     if (ffOpen) {}
     else if (S.event) eventModal();
     else if (S.awardsUnseen && S.awardsNight) awardsModal();
     else if (S.paperUnread && S.paper) paperModal();
-    const rp = $('readPaper'); if (rp) rp.onclick = () => paperModal();
-    const again = $('again'); if (again) again.onclick = () => { S = null; render(); };
+    const rp = $('readPaper'); if (rp) rp.onclick = () => { A.sfx('tap'); paperModal(); };
+    const again = $('again'); if (again) again.onclick = () => { A.sfx('tap'); S = null; render(); };
     drawStage();
   }
 
@@ -406,8 +437,8 @@
       ${sm.highlights.length ? `<p class="meter" style="margin:10px 0 4px">What happened</p>${sm.highlights.map(t => `<p style="margin:0 0 6px;font-size:13px;border-left:3px solid var(--edge);padding-left:8px">${esc(t)}</p>`).join('')}` : ''}
       <div class="grid" style="padding:0;margin-top:10px">${S.paper && S.paper.day === S.day ? '<button id="ffPaper">📰 Latest paper</button>' : '<span></span>'}<button class="gold" id="ffOk" style="text-align:center">OK</button></div></div>`;
     document.body.appendChild(m);
-    m.querySelector('#ffOk').onclick = () => { m.remove(); ffOpen = false; render(); };
-    const fp = m.querySelector('#ffPaper'); if (fp) fp.onclick = () => { m.remove(); ffOpen = false; render(); paperModal(); };
+    m.querySelector('#ffOk').onclick = () => { A.sfx('tap'); m.remove(); ffOpen = false; render(); };
+    const fp = m.querySelector('#ffPaper'); if (fp) fp.onclick = () => { A.sfx('tap'); m.remove(); ffOpen = false; render(); paperModal(); };
     render();
   }
 
@@ -430,7 +461,7 @@
     m.innerHTML = `<div class="card" style="max-height:88vh;overflow:auto"><h3>${esc(S.bandName || S.name)}: career summary</h3>
       ${rows.map(([k, v]) => `<div class="row meter" style="padding:4px 0;border-bottom:1px solid var(--edge)"><span>${k}</span><b style="color:var(--ink)">${v}</b></div>`).join('')}
       <button class="gold" style="width:100%;text-align:center;margin-top:12px">Close</button></div>`;
-    document.body.appendChild(m); m.querySelector('button').onclick = () => m.remove();
+    document.body.appendChild(m); m.querySelector('button').onclick = () => { A.sfx('tap'); m.remove(); };
   }
 
   function dayTab() {
@@ -573,7 +604,7 @@
         ${sec.body.map(t => `<p style="margin:6px 0;font-size:14px;line-height:1.45">${esc(t)}</p>`).join('')}</details>`).join('')}
       </div>`;
     document.body.appendChild(m);
-    m.querySelector('#hClose').onclick = () => m.remove();
+    m.querySelector('#hClose').onclick = () => { A.sfx('tap'); m.remove(); };
   }
 
   function awardsModal() {
@@ -586,7 +617,13 @@
       <p class="meter" style="margin:10px 0">Career trophies: ${S.awards.length}</p>
       <button class="gold" style="width:100%;text-align:center">Back to work</button></div>`;
     document.body.appendChild(m);
-    if (N.results.some(r => r.won)) A.sfx('fame');
+    // wait for the sleep tune to finish, and stay quiet if the window is already closed
+    setTimeout(() => {
+      if (!document.body.contains(m)) return;
+      const won = N.results.some(r => r.won);
+      if (won) { clearTimeout(fameT); A.sfx('fame'); } // one fanfare, even if the trophy also passed a fame mark
+      A.sfx('applause', won ? 1 : 0.55);
+    }, 900);
     m.querySelector('button').onclick = () => { m.remove(); act('seenAwards'); };
   }
 
@@ -668,7 +705,7 @@
       <button class="fold">Fold the paper</button></div>`;
     document.body.appendChild(m);
     try { pressPhoto(m.querySelector('#npPhoto')); } catch (e) {}
-    m.querySelector('.fold').onclick = () => { m.remove(); if (S.paperUnread) act('readPaper'); };
+    m.querySelector('.fold').onclick = () => { m.remove(); if (S.paperUnread) act('readPaper'); else A.sfx('tap'); };
   }
 
   function confirmJoin(id) {
@@ -677,7 +714,7 @@
     m.innerHTML = `<div class="card"><h3>Join ${esc(o.name)}?</h3><p>${S.band.length ? `${esc(S.band.map(b => b.name).join(', '))} stay behind as ${esc(S.bandName || 'your old band')}.` : ''} You'll play ${esc(o.genre)} with new bandmates, so every song needs band rehearsal again.</p>
       <div class="grid" style="padding:0"><button id="jNo">Stay put</button><button class="hot" id="jYes">Join them</button></div></div>`;
     document.body.appendChild(m);
-    m.querySelector('#jNo').onclick = () => m.remove();
+    m.querySelector('#jNo').onclick = () => { A.sfx('tap'); m.remove(); };
     m.querySelector('#jYes').onclick = () => { m.remove(); act('joinBand', id); };
   }
 
@@ -756,10 +793,10 @@
       </div></div>`;
   }
   function bindPlanner() {
-    document.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => { plan.type = b.dataset.ptype; if (plan.type === 'festival') plan.opener = ''; render(); });
-    document.querySelectorAll('[data-pshows]').forEach(b => b.onclick = () => { plan.shows = +b.dataset.pshows; render(); });
-    document.querySelectorAll('[data-popener]').forEach(b => b.onclick = () => { plan.opener = b.dataset.popener; render(); });
-    document.querySelectorAll('[data-preg]').forEach(b => b.onclick = () => { plan.region = b.dataset.preg; render(); });
+    document.querySelectorAll('[data-ptype]').forEach(b => b.onclick = () => { A.sfx('tap'); plan.type = b.dataset.ptype; if (plan.type === 'festival') plan.opener = ''; render(); });
+    document.querySelectorAll('[data-pshows]').forEach(b => b.onclick = () => { A.sfx('tap'); plan.shows = +b.dataset.pshows; render(); });
+    document.querySelectorAll('[data-popener]').forEach(b => b.onclick = () => { A.sfx('tap'); plan.opener = b.dataset.popener; render(); });
+    document.querySelectorAll('[data-preg]').forEach(b => b.onclick = () => { A.sfx('tap'); plan.region = b.dataset.preg; render(); });
     const bt = $('bookTour'); if (bt) bt.onclick = () => act('planTour', JSON.stringify(plan));
   }
   function tourOffers() {
@@ -822,9 +859,12 @@
     m.querySelectorAll('button').forEach(b => b.onclick = () => {
       m.remove(); const j = b.dataset.j;
       if (j === 'quick') act('work');
-      else if (j === 'bar') barRush(p => act('work', p));
-      else if (j === 'records') recordSort(p => act('work', p));
-      else if (j === 'barista') barista(p => act('work', p));
+      else {
+        A.sfx('tap'); // starting a game or cancelling makes no sound of its own
+        if (j === 'bar') barRush(p => act('work', p));
+        else if (j === 'records') recordSort(p => act('work', p));
+        else if (j === 'barista') barista(p => act('work', p));
+      }
     });
   }
 
@@ -953,10 +993,11 @@
   }
   function bindStart() {
     const nm = $('nm'); nm.oninput = () => setup.name = nm.value;
-    $('helpStart').onclick = helpModal;
-    document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { setup.instrument = b.dataset.ins; render(); });
-    document.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => { setup.genre = b.dataset.gen; render(); });
+    $('helpStart').onclick = () => { A.sfx('tap'); helpModal(); };
+    document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => { A.sfx('tap'); setup.instrument = b.dataset.ins; render(); });
+    document.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => { A.sfx('tap'); setup.genre = b.dataset.gen; render(); });
     $('go').onclick = () => {
+      A.sfx('tap');
       S = E.newGame(setup.name.trim() || 'Rookie', setup.instrument, setup.genre, (Math.random() * 2 ** 32) >>> 0);
       S.log = ['D1 You land in New Orleans with $400 and a pawnshop instrument.'];
       tab = 'day'; save(); render();
